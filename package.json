@@ -60,7 +60,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.7.0",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.2",
     "react": "19.2.5",
     "react-dom": "19.2.5",
     "tailwindcss": "^4.1.13",
