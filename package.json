@@ -1,0 +1,82 @@
+{
+  "name": "dsh-man-hua-wall",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "description": "漫画推荐墙 — a DSH sidebar plugin for comic recommendations, a FOC calendar, Midtown deals and a local collection ledger.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/huxiaolu2011/dsh-man-hua-wall.git"
+  },
+  "homepage": "https://github.com/huxiaolu2011/dsh-man-hua-wall#readme",
+  "bugs": {
+    "url": "https://github.com/huxiaolu2011/dsh-man-hua-wall/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "dist/runtime.mjs",
+    "server/scripts/locg_cover_fetch.py",
+    "server/scripts/locg_metadata_fetch.py",
+    "server/scripts/midtown_sync.py",
+    "server/drizzle/*.sql",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:css": "node scripts/build-css.mjs",
+    "build:host": "node scripts/build-host.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "build": "node scripts/build-css.mjs && node scripts/build-host.mjs && node scripts/build-client.mjs",
+    "pretest": "npm run build",
+    "test": "node scripts/run-tests.mjs",
+    "check": "npm run build && node scripts/run-tests.mjs"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/node": "^4.1.13",
+    "@tailwindcss/oxide": "^4.1.13",
+    "@tailwindcss/vite": "^4.1.13",
+    "@tanstack/react-query": "^5.100.10",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^4.7.0",
+    "esbuild": "^0.25.0",
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "tailwindcss": "^4.1.13",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  }
+}

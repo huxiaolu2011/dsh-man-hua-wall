@@ -1,0 +1,4 @@
+# 漫画推荐墙 — contributes the Host API/tools and the Client sidebar page.
+- insert:
+    - id: dsh-man-hua-wall
+      name: dsh-man-hua-wall

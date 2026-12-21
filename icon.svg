@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" role="img" aria-label="Comic wall">
+  <g transform="rotate(-8 18 18)">
+    <rect x="6.5" y="6.5" width="20" height="25" rx="3.2" fill="#171922"/>
+    <path d="M11 9.5v19" stroke="#5d6373" stroke-width="1.2" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(4 18 18)">
+    <rect x="10" y="4.5" width="20.5" height="26" rx="3.2" fill="#1f6fd6" stroke="#171922" stroke-width="2"/>
+    <path d="M14 8v19" stroke="#ffffff" stroke-width="1.1" opacity="0.6" stroke-linecap="round"/>
+    <path d="m22.4 10.1 1.42 3.05 3.34.4-2.48 2.2.68 3.29-2.96-1.71-2.96 1.71.68-3.29-2.48-2.2 3.34-.4z" fill="#f7c948" stroke="#171922" stroke-width="1.15" stroke-linejoin="round"/>
+    <path d="M17.2 25.2h10" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>
+  </g>
+</svg>

@@ -1,0 +1,261 @@
+@import "tailwindcss";
+
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  /* 墨线画廊 (light): paper wall, covers carry the ink and shadow.
+     --line = quiet 1px list borders; --ink = cover/button outlines;
+     --shadow = the one hard shadow, covers only. */
+  --bg: #eef0f4;
+  --surface: #ffffff;
+  --text: #171922;
+  --dim: #5d6373;
+  --line: #d8dce6;
+  --ink: #171922;
+  --shadow: #171922;
+  --border: #d8dce6;
+  --accent: #171922;
+  --on-accent: #ffffff;
+  --radius: 12px;
+  --dc: #1f6fd6;
+  --marvel: #d7263d;
+  /* Badge fills stay the deep publisher colors in both modes so white
+     badge text keeps >=4.5:1 (DC 4.88:1, Marvel 4.96:1). The bright
+     dark-mode --dc/--marvel are for text on dark surfaces only. */
+  --dc-badge: #1f6fd6;
+  --marvel-badge: #d7263d;
+  /* 想看 active fill: publisher-tinted wash + deep text (>=4.5:1 on the
+     wash in both modes), so a marked card reads at a glance without a
+     solid black block. */
+  --dc-soft: #e2edfb;
+  --dc-soft-text: #185aa9;
+  --marvel-soft: #fbe7ea;
+  --marvel-soft-text: #b81f33;
+  /* Preference types, one color each everywhere (panel, chips, hit
+     badges): 角色 = teal + person icon, 画师 = violet + pencil icon.
+     Badge fills stay deep in both modes so white text keeps >=4.5:1
+     (teal 5.47:1, violet 5.93:1); the plain tokens are for text/icons
+     on surfaces and brighten in dark mode. */
+  --pref-character: #0f766e;
+  --pref-artist: #7c3aed;
+  --pref-character-badge: #0f766e;
+  --pref-artist-badge: #7c3aed;
+  /* Series preference: magenta + book icon, third preference color.
+     Badge fill stays deep in both modes (white text 6.04:1); the plain
+     token brightens in dark mode for text/icons on dark surfaces. */
+  --pref-series: #be185d;
+  --pref-series-badge: #be185d;
+  /* 想预定 star: amber, distinct from both preference colors. Badge
+     fill stays deep in both modes (white text >=4.5:1); the soft wash
+     + deep text pair marks a starred variant/card without shouting. */
+  --preorder: #b45309;
+  --preorder-badge: #b45309;
+  --preorder-soft: #fef3c7;
+  --preorder-soft-text: #92400e;
+  /* 升值潜力： green, same badge/soft pattern. Only 高/很高 wear the
+     color; 中/低 stay neutral so the eye lands on real potential. */
+  --appreciation: #166534;
+  --appreciation-badge: #166534;
+  --appreciation-soft: #dcfce7;
+  --appreciation-soft-text: #166534;
+  /* FOC countdown tiers: <=1 day red, 2-3 days orange, 4-7 days
+     orange wash. Badge fills stay deep in both modes so white text
+     keeps >=4.5:1; soft pairs tint the date block / 4-7 day label. */
+  --foc-critical-badge: #b91c1c;
+  --foc-critical-soft: #fee2e2;
+  --foc-critical-soft-text: #991b1b;
+  --foc-warn-badge: #c2410c;
+  --foc-warn-soft: #ffedd5;
+  --foc-warn-soft-text: #9a3412;
+  --dot: rgba(23, 25, 34, 0.13);
+  --chip: #ffffff;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Ink wall (dark): borders drop to quiet slate, never full-strength
+       cream; the cover shadow goes soft black. */
+    --bg: #12131a;
+    --surface: #1c1e28;
+    --text: #f2f0e9;
+    --dim: #9aa0b4;
+    --line: #2c2f3d;
+    --ink: #4a4f66;
+    --shadow: rgba(0, 0, 0, 0.55);
+    --border: #2c2f3d;
+    --accent: #f2f0e9;
+    --on-accent: #12131a;
+    --dc: #4d9bff;
+    --marvel: #ff4d5e;
+    --dc-badge: #1f6fd6;
+    --marvel-badge: #d7263d;
+    --dc-soft: #1a2a42;
+    --dc-soft-text: #4d9bff;
+    --marvel-soft: #3a1d24;
+    --marvel-soft-text: #ff4d5e;
+    --pref-character: #2dd4bf;
+    --pref-artist: #a78bfa;
+    --pref-character-badge: #0f766e;
+    --pref-artist-badge: #7c3aed;
+    --pref-series: #f472b6;
+    --pref-series-badge: #be185d;
+    --preorder: #fbbf24;
+    --preorder-badge: #b45309;
+    --preorder-soft: #3a2c10;
+    --preorder-soft-text: #fcd34d;
+    --appreciation: #4ade80;
+    --appreciation-badge: #166534;
+    --appreciation-soft: #14301d;
+    --appreciation-soft-text: #86efac;
+    --foc-critical-badge: #b91c1c;
+    --foc-critical-soft: #3b1518;
+    --foc-critical-soft-text: #fca5a5;
+    --foc-warn-badge: #c2410c;
+    --foc-warn-soft: #3a2110;
+    --foc-warn-soft-text: #fdba74;
+    --dot: rgba(242, 240, 233, 0.11);
+    --chip: #232633;
+  }
+}
+
+/* Halftone dot field, header strip only — never the whole page. */
+.halftone {
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.3px);
+  background-size: 14px 14px;
+}
+
+.font-display {
+  font-family:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+    system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+body {
+  font-family:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+    system-ui, sans-serif;
+}
+
+/* One-row chip rails scroll sideways without a visible scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal rails inside the page's vertical scroller (the SDK root is
+   a fixed overflow:auto box): claim both pan directions explicitly so
+   a sideways finger drag scrolls the rail instead of being taken over
+   by the vertical page scroll / host gesture, while a vertical drag
+   starting on the rail still scrolls the page. overscroll containment
+   stops the drag chaining to the page at the rail's ends, and
+   -webkit-overflow-scrolling keeps momentum in older WKWebViews.
+   Children (chips are buttons, preview pages are images) get the same
+   touch-action so the gesture isn't re-decided on the hit element. */
+.h-scroll {
+  overflow-x: auto;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.h-scroll::-webkit-scrollbar {
+  display: none;
+}
+.h-scroll > *,
+.h-scroll button,
+.h-scroll a {
+  touch-action: pan-x pan-y;
+}
+.h-scroll img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+/* Desktop mouse: sideways rows are grab-draggable and wheel-scrollable
+   (useMouseDragScroll in App.tsx). Touch devices keep the native
+   gesture and never see the grab cursor. While dragging (or wheeling)
+   scroll-snap is held off so snap-mandatory rows follow the pointer
+   instead of fighting it; on release they settle on the nearest page. */
+@media (hover: hover) and (pointer: fine) {
+  .h-scroll,
+  .h-scroll * {
+    cursor: grab;
+  }
+  .h-scroll.is-dragging,
+  .h-scroll.is-dragging * {
+    cursor: grabbing !important;
+  }
+}
+.h-scroll.is-dragging {
+  user-select: none;
+}
+.h-scroll.is-dragging,
+.h-scroll.snap-off {
+  scroll-snap-type: none;
+}
+
+/* Phone tap targets: at least 44px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.75rem;
+  }
+  :focus-visible {
+    outline: 2px solid var(--dc);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Long lists (58 calendar cards and growing): offscreen cards skip
+   rendering and image decode until scrolled near, so the webview
+   doesn't hold every cover decoded at once. */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 132px;
+}
+
+/* safe-area utilities (replacing tailwindcss-safe-area) */
+@utility min-h-dvh-safe { min-height: 100dvh; }
+@utility top-safe-offset-3 { top: calc(env(safe-area-inset-top, 0px) + 0.75rem); }
+@utility bottom-safe-offset { bottom: env(safe-area-inset-bottom, 0px); }
+@utility bottom-safe-offset-4 { bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem); }
+@utility bottom-safe-offset-6 { bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem); }
+@utility pb-safe-offset-4 { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem); }
+@utility pb-safe-offset-5 { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem); }
+.hatch-space-root{min-height:100dvh}

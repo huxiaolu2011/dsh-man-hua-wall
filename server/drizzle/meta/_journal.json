@@ -1,0 +1,153 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797642192173,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797642192173,
+      "tag": "0002_recommendations_wall",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797651941459,
+      "tag": "0003_previews_and_character_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797655033564,
+      "tag": "0004_midtown_deals",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797656614820,
+      "tag": "0005_add_buzz_score",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797656736549,
+      "tag": "0006_add_hot_comics",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797659881377,
+      "tag": "0007_add_releases_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797668360785,
+      "tag": "0008_add_foc_date_to_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797681718984,
+      "tag": "0009_add_calendar_refresh_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797683195590,
+      "tag": "0010_add_buzz_to_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797685174006,
+      "tag": "0011_artist_preference_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797685782678,
+      "tag": "0012_tag_jorge_corona_lobo_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797687226576,
+      "tag": "0013_variant_preorder_marks",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797687226576,
+      "tag": "0014_release_appreciation",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797689823899,
+      "tag": "0015_add_appreciation_dimensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797691595455,
+      "tag": "0016_add_appreciation_refresh_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797692344856,
+      "tag": "0017_add_hot_comic_price_trend",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797730511956,
+      "tag": "0018_add_series_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797731777744,
+      "tag": "0019_add_preference_names_registry",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797732404756,
+      "tag": "0020_add_preference_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797735288780,
+      "tag": "0021_add_release_check_stamps",
+      "breakpoints": true
+    }
+  ]
+}

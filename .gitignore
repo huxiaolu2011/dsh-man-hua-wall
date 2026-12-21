@@ -1,0 +1,21 @@
+node_modules/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.tmp
+.tmp-*
+*.bak
+*.tsbuildinfo
+coverage/
+
+# Local-only content: private notes, screenshots, personal seed data,
+# image assets and intermediate build output stay on this machine.
+docs/
+data/
+prompts/
+client/src/assets/
+build/
+tests/.tmp-*/
