@@ -2574,7 +2574,7 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
     : openItems;
   // Filter options come from the preference lists, not from the
   // entries: a preferred artist whose books entered under a character
-  // (示例画师 via Lobo) must still show up as an option. With no
+  // (示例画师 via 示例英雄) must still show up as an option. With no
   // preferences set, fall back to whoever is on the calendar.
   const characterOptions =
     favoriteCharacters.size > 0
@@ -3905,7 +3905,7 @@ const FavoritesView = memo(function FavoritesView({
     );
   });
   // 收藏整组按系列摆放：先按当前排序排好，再按书名系列归并，这样
-  // 同一系列（如 示例系列 两本、Lobo #11/#12）始终相邻，组内保持
+  // 同一系列（如 示例系列 两本、示例英雄 #11/#12）始终相邻，组内保持
   // 当前排序；组间顺序跟着该组最靠前的那本走。
   const favoriteSeriesGroups = groupByFavoriteSeries(sortedFavorites);
   const toggleSeries = (key: string) => {

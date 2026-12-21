@@ -3629,7 +3629,7 @@ async function refreshCalendar(
   // calendar then shows all). An entry attributed to both sides keeps
   // the side still preferred; the removed side is cleared below.
   // A book already in the calendar under a preferred character may also
-  // be a preferred artist's interior work without the artist tag (Lobo
+  // be a preferred artist's interior work without the artist tag (示例英雄
   // entered via 暴狼 while 示例画师 drew it): creators naming a
   // preferred artist counts as that artist's book.
   const creatorsArtist = (row: ReleaseRow): string | null =>
@@ -4115,7 +4115,7 @@ function calendarBackfillMessage(args: {
             ? ["偏好系列（原样用作 series_preference）：", seriesList]
             : []),
           "",
-          "查法：角色先列其在连载刊物再逐刊核对（主线+重要衍生刊+特别篇+合订本，逐刊打勾；如蜘蛛侠含 Amazing 与 Midnight Spider-Man，衍生刊 character 一律填偏好角色名「蜘蛛侠」不填「午夜蜘蛛侠」）。画师查未来约两个月内页/主封面/重要变体（Card Stock/激励版算，纯路人小变体不算）。系列查新刊/再印（标题带版次，如 示例系列 #1 (3rd Printing)）/特别篇/合订本，不限出版社。同书命中多个偏好就多归属都填（如 示例画师 画 Lobo：character+artist_preference）。日历已有条目缺本次归属的，写回补挂；无关条目不要动。某偏好确实没新刊就不写，不编。",
+          "查法：角色先列其在连载刊物再逐刊核对（主线+重要衍生刊+特别篇+合订本，逐刊打勾；如蜘蛛侠含 Amazing 与 Midnight Spider-Man，衍生刊 character 一律填偏好角色名「蜘蛛侠」不填「午夜蜘蛛侠」）。画师查未来约两个月内页/主封面/重要变体（Card Stock/激励版算，纯路人小变体不算）。系列查新刊/再印（标题带版次，如 示例系列 #1 (3rd Printing)）/特别篇/合订本，不限出版社。同书命中多个偏好就多归属都填（如 示例画师 画 示例英雄：character+artist_preference）。日历已有条目缺本次归属的，写回补挂；无关条目不要动。某偏好确实没新刊就不写，不编。",
           "",
         ]
       : []),

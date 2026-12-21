@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """LOCG metadata enrichment for the 漫画推荐墙 appreciation channel.
 
 Fetches only LOCG issue pages (through the same system proxy path as
@@ -68,7 +68,7 @@ def artist_from_variant_title(title: str, label: str | None) -> str | None:
         return None
     artist = " ".join(tokens).strip(" -–—")
     if artist.lower() == "aka":
-        return "AKA 药妖"  # canonical preferred-artist label used by the wall
+        return "AKA"  # canonical preferred-artist label used by the wall
     if len(artist) > 80:
         return None
     return artist or None

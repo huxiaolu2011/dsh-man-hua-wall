@@ -4508,7 +4508,7 @@ function PreferenceSheet({
                             ]
                           }
                         ),
-                        group.names.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: section.type === "series" ? "\u8FD8\u6CA1\u6536\u85CF\u7CFB\u5217\uFF0C\u5728\u4E0B\u9762\u300C\u81EA\u5DF1\u52A0\u4E00\u4E2A\u300D\u91CC\u9009\u7CFB\u5217\u3001\u5199\u7CFB\u5217\u540D\uFF08\u5982 Chainkata\uFF09\u3002" : "\u5899\u4E0A\u8FD8\u6CA1\u6709\u753B\u5E08\uFF0C\u5148\u5728\u4E0B\u9762\u81EA\u5DF1\u52A0\u4E00\u4E2A\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", children: group.names.map((name) => {
+                        group.names.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: section.type === "series" ? "\u8FD8\u6CA1\u6536\u85CF\u7CFB\u5217\uFF0C\u5728\u4E0B\u9762\u300C\u81EA\u5DF1\u52A0\u4E00\u4E2A\u300D\u91CC\u9009\u7CFB\u5217\u3001\u5199\u7CFB\u5217\u540D\uFF08\u5982 \u793A\u4F8B\u7CFB\u5217\uFF09\u3002" : "\u5899\u4E0A\u8FD8\u6CA1\u6709\u753B\u5E08\uFF0C\u5148\u5728\u4E0B\u9762\u81EA\u5DF1\u52A0\u4E00\u4E2A\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", children: group.names.map((name) => {
                           const active = prefs[group.key].includes(name);
                           const forgettable = !active && !group.builtin.includes(name);
                           return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
@@ -4638,7 +4638,7 @@ function PreferenceSheet({
                 }
               ),
               customOpen && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5148\u9009\u52A0\u7684\u662F\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217\uFF0C\u518D\u5199\u540D\u5B57\u3002\u7CFB\u5217\u4E0D\u9650\u51FA\u7248\u793E\uFF0C\u5982 Chainkata\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5148\u9009\u52A0\u7684\u662F\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217\uFF0C\u518D\u5199\u540D\u5B57\u3002\u7CFB\u5217\u4E0D\u9650\u51FA\u7248\u793E\uFF0C\u5982 \u793A\u4F8B\u7CFB\u5217\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", role: "group", "aria-label": "\u6DFB\u52A0\u7C7B\u578B\uFF1A\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217", children: [
                   { key: "dc", label: "DC \u89D2\u8272", type: "character" },
                   { key: "marvel", label: "Marvel \u89D2\u8272", type: "character" },
@@ -4680,7 +4680,7 @@ function PreferenceSheet({
                       onKeyDown: (event) => {
                         if (event.key === "Enter") submitCustom();
                       },
-                      placeholder: customGroup === "artists" ? "\u753B\u5E08\u540D\uFF0C\u5982 Alex Ross" : customGroup === "series" ? "\u7CFB\u5217\u540D\uFF0C\u5982 Chainkata" : "\u89D2\u8272\u540D\uFF0C\u5982 \u66B4\u72FC",
+                      placeholder: customGroup === "artists" ? "\u753B\u5E08\u540D\uFF0C\u5982 Alex Ross" : customGroup === "series" ? "\u7CFB\u5217\u540D\uFF0C\u5982 \u793A\u4F8B\u7CFB\u5217" : "\u89D2\u8272\u540D\uFF0C\u5982 \u66B4\u72FC",
                       "aria-label": customGroup === "artists" ? "\u81EA\u5B9A\u4E49\u504F\u597D\u753B\u5E08\u540D\u5B57" : customGroup === "series" ? "\u81EA\u5B9A\u4E49\u504F\u597D\u7CFB\u5217\u540D\u5B57" : "\u81EA\u5B9A\u4E49\u504F\u597D\u89D2\u8272\u540D\u5B57",
                       className: "min-h-11 min-w-0 flex-1 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-4 text-base outline-none"
                     }

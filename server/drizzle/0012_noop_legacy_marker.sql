@@ -1,0 +1,2 @@
+﻿-- Legacy no-op marker kept for stable migration ordering.
+-- No user- or title-specific data is added here.

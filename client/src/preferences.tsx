@@ -1,4 +1,4 @@
-// 偏好模块：我的偏好浮层 + 偏好颜色/图标、搜索、预置角色名。
+﻿// 偏好模块：我的偏好浮层 + 偏好颜色/图标、搜索、预置角色名。
 // 只负责展示和用户操作，数据读写仍由 App 通过回传的 props 完成。
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
@@ -67,7 +67,7 @@ export function PrefTypeIcon({
 
 // --- Name search (preference + filter sheets) ---------------------------
 // 偏好多了标签墙会挤：两个面板顶部都有搜索框，中英文模糊过滤
-// （搜 chain 只剩 Chainkata，搜 superman 能找到超人，反之亦然）。
+// （搜 chain 只剩 示例系列，搜 superman 能找到超人，反之亦然）。
 // 匹配口径：去掉空格/连字符/间隔号后子串包含，预置角色带英文别名；
 // 自己加的名字按原名匹配。已选标签在组内始终排最前。
 const NAME_ALIASES: Record<string, string[]> = {
@@ -351,7 +351,7 @@ export function PreferenceSheet({
   ];
 
   // 搜索过滤三组标签（中英文模糊），已选始终排组内最前；搜索时没
-  // 命中的小组/大组整组隐藏，搜 chain 就只剩 Chainkata。
+  // 命中的小组/大组整组隐藏，搜 chain 就只剩 示例系列。
   const visibleSections = sections
     .map((section) => ({
       ...section,
@@ -581,7 +581,7 @@ export function PreferenceSheet({
                       {group.names.length === 0 ? (
                         <p className="mt-2 text-xs text-[var(--dim)]">
                           {section.type === "series"
-                            ? "还没收藏系列，在下面「自己加一个」里选系列、写系列名（如 Chainkata）。"
+                            ? "还没收藏系列，在下面「自己加一个」里选系列、写系列名（如 示例系列）。"
                             : "墙上还没有画师，先在下面自己加一个。"}
                         </p>
                       ) : (
@@ -724,7 +724,7 @@ export function PreferenceSheet({
             <>
             <p className="mt-1 text-xs text-[var(--dim)]">
               先选加的是角色、画师还是系列，再写名字。系列不限出版社，如
-              Chainkata。
+              示例系列。
             </p>
             <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="添加类型：角色、画师还是系列">
               {(
@@ -773,7 +773,7 @@ export function PreferenceSheet({
                   customGroup === "artists"
                     ? "画师名，如 Alex Ross"
                     : customGroup === "series"
-                      ? "系列名，如 Chainkata"
+                      ? "系列名，如 示例系列"
                       : "角色名，如 暴狼"
                 }
                 aria-label={
