@@ -486,7 +486,7 @@ export function apply(ctx) {
           titles: {
             type: "array",
             items: { type: "string" },
-            description: "可选：只规划这些书名，例如 [\"Superman #46\"]；不传则按欠账规则自动选。",
+            description: "可选：只规划这些书名，例如 [\"示例书名 #1\"]；不传则按欠账规则自动选。",
           },
           limit: { type: "number", description: "最多规划几本；默认 8，最大 12。" },
           replace_existing: {
@@ -535,7 +535,7 @@ export function apply(ctx) {
           titles: {
             type: "array",
             items: { type: "string" },
-            description: "可选：只抓这些书名，例如 [\"Superman #46\",\"Midnight Spider-Man #5\"]；不传按欠账规则。",
+            description: "可选：只抓这些书名，例如 [\"示例书名 #1\",\"Midnight Spider-Man #5\"]；不传按欠账规则。",
           },
           limit: { type: "number", description: "最多抓几本；默认 8，最大 12。" },
           replace_existing: {
@@ -589,7 +589,7 @@ export function apply(ctx) {
           titles: {
             type: "array",
             items: { type: "string" },
-            description: "可选：只补这些书名，例如 [\"Superman #46\",\"Lobo #11\"]；不传按缺字段自动选。",
+            description: "可选：只补这些书名，例如 [\"示例书名 #1\",\"示例书名 #2\"]；不传按缺字段自动选。",
           },
           limit: { type: "number", description: "最多补几本；默认 8，最大 12。" },
           dry_run: { type: "boolean", description: "true = 只返回计划，不抓取、不写库。" },
