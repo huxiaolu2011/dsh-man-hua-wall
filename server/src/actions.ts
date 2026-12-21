@@ -2268,12 +2268,6 @@ list_series_key_issues: defineAction({
 // ending 2026-12-13).
 
 
-// 新刊日历种子（2026-12-19 核实）：超人/浩克/金刚狼未来发售。
-// focDate（预定截止）同日核实：Superman #45 2026-11-23、Absolute
-// Superman #27 2026-11-30、Wolverine #31 2026-11-23、Hulk War #1
-// 2026-12-07、Superman #46 2027-01-04。其余未核实到的不写 focDate
-// （undefined，更新时保留库里已有值），页面显示「预定截止未公布」，
-// 不按发售日规律推算。
 
 
 

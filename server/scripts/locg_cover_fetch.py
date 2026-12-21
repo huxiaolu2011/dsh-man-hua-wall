@@ -1,13 +1,13 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """LOCG cover fetch for 漫画推荐墙 (DSH Host).
 
 Input: plan.json written by the DSH plugin:
-  {"books":[{"title":"Superman #46","release_date":"2027-01-27",
+  {"books":[{"title":"Example Title #1","release_date":"2099-01-01",
              "variants":["Cover A","Cover B"], "locg_url": null}]}
 
 For each book the script:
   1. reads the LOCG new-comics page for the release date and matches the issue
-     slug (e.g. /comic/7974305/superman-46);
+     slug (e.g. /comic/7974305/example-title-1);
   2. reads that issue page and maps variant labels (Cover A = main OG image,
      Cover B/C/... = ?variant=<id> anchors) to S3 cover ids;
   3. downloads the large cover (S3 public CDN; never medium/small thumbnails);

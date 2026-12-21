@@ -11,7 +11,7 @@ The Host only fills EMPTY variant.artist fields and EMPTY creators; existing
 curated values are never overwritten. This is deterministic (zero model).
 
 Usage: python locg_metadata_fetch.py plan.json out_dir [--delay 1.5]
-plan.json: {"books":[{"title":"Superman #46","release_date":"2027-01-27","locg_url":null}]}
+plan.json: {"books":[{"title":"Example Title #1","release_date":"2099-01-01","locg_url":null}]}
 """
 from __future__ import annotations
 
