@@ -2499,7 +2499,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.22.0
+                v1.22.1
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2530,7 +2530,14 @@ export function App() {
               type="button"
               aria-expanded={headerMoreOpen}
               aria-controls="header-more-actions"
-              onClick={() => setHeaderMoreOpen((value) => !value)}
+              onClick={() => {
+                if (headerMoreOpen) {
+                  setHeaderMoreOpen(false);
+                  setAiPanelOpen(false);
+                } else {
+                  setHeaderMoreOpen(true);
+                }
+              }}
               className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold whitespace-nowrap"
             >
               {headerMoreOpen ? "收起更多" : "更多"}
@@ -2629,7 +2636,7 @@ export function App() {
             </div>
           </div>
         </section>
-        {aiPanelOpen && (
+        {headerMoreOpen && aiPanelOpen && (
           <div className="mt-2">
             <AiSchedulePanel />
           </div>

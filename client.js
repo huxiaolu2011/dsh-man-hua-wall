@@ -8113,7 +8113,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.22.0"
+                    children: "v1.22.1"
                   }
                 )
               ] }),
@@ -8138,7 +8138,14 @@ function App() {
                   type: "button",
                   "aria-expanded": headerMoreOpen,
                   "aria-controls": "header-more-actions",
-                  onClick: () => setHeaderMoreOpen((value) => !value),
+                  onClick: () => {
+                    if (headerMoreOpen) {
+                      setHeaderMoreOpen(false);
+                      setAiPanelOpen(false);
+                    } else {
+                      setHeaderMoreOpen(true);
+                    }
+                  },
                   className: "flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold whitespace-nowrap",
                   children: headerMoreOpen ? "\u6536\u8D77\u66F4\u591A" : "\u66F4\u591A"
                 }
@@ -8272,7 +8279,7 @@ function App() {
           ]
         }
       ),
-      aiPanelOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(AiSchedulePanel, {}) }),
+      headerMoreOpen && aiPanelOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(AiSchedulePanel, {}) }),
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "div",
         {
