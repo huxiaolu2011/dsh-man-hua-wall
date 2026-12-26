@@ -295,6 +295,8 @@ const releaseShape = z.object({
     .nullable(),
   source_name: z.string(),
   source_url: z.string(),
+  verified_at: z.string().nullable(),
+  cover_checked_at: z.string().nullable(),
   // 讨论度 (past-14-days buzz, same scale as the wall); null until the
   // daily refresh researches this release.
   buzz_score: z.number().nullable(),
@@ -1525,6 +1527,8 @@ export const Actions = {
               : null,
             source_name: row.sourceName,
             source_url: row.sourceUrl,
+            verified_at: row.verifiedAt,
+            cover_checked_at: row.coverCheckedAt,
             buzz_score: buzzCurrent ? row.buzzScore : null,
             buzz_label:
               buzzCurrent && row.buzzScore !== null

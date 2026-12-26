@@ -25807,6 +25807,8 @@ var releaseShape = external_exports.object({
   }).nullable(),
   source_name: external_exports.string(),
   source_url: external_exports.string(),
+  verified_at: external_exports.string().nullable(),
+  cover_checked_at: external_exports.string().nullable(),
   // 讨论度 (past-14-days buzz, same scale as the wall); null until the
   // daily refresh researches this release.
   buzz_score: external_exports.number().nullable(),
@@ -26778,6 +26780,8 @@ var Actions = {
             } : null,
             source_name: row.sourceName,
             source_url: row.sourceUrl,
+            verified_at: row.verifiedAt,
+            cover_checked_at: row.coverCheckedAt,
             buzz_score: buzzCurrent ? row.buzzScore : null,
             buzz_label: buzzCurrent && row.buzzScore !== null ? buzzLabel(row.buzzScore) : null,
             buzz_basis: buzzCurrent ? row.buzzBasis : null,

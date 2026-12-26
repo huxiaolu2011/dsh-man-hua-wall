@@ -2160,7 +2160,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.14.0
+                v1.15.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -3075,6 +3075,9 @@ function BuzzDetails({
         </span>
         <span className="text-sm font-bold">{label}</span>
         <span className="text-xs text-[var(--dim)]">近 14 天</span>
+        <span className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]">
+          AI 估
+        </span>
         <span className="ml-auto text-xs font-bold text-[var(--dim)]">
           依据 ›
         </span>
@@ -3093,7 +3096,7 @@ function BuzzDetails({
         <p className="mt-1 text-xs text-[var(--dim)] tabular-nums">
           讨论度只看近 14 天论坛/社媒/网站的讨论
           {checkedAt ? `，查于 ${formatDateYMD(checkedAt)}` : ""}
-          ，是估算。
+          ，是 AI 估算，不是事实。
         </p>
       </div>
     </details>
@@ -3155,6 +3158,9 @@ function AppreciationDetails({ item }: { item: Release }) {
             {score}
           </span>
           <span className="text-sm font-bold">{item.appreciation_label}</span>
+          <span className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]">
+            AI 估
+          </span>
           <span className="ml-auto text-xs font-bold text-[var(--dim)]">
             {dimensions ? "五维度拆解 ›" : "依据 ›"}
           </span>
@@ -3224,7 +3230,7 @@ function AppreciationDetails({ item }: { item: Release }) {
             {item.appreciation_checked_at
               ? `，评于 ${formatDateYMD(item.appreciation_checked_at)}`
               : ""}
-            ，是估算。变体画廊里每张封面另有单张潜力。
+            ，是 AI 估算，不是事实。变体画廊里每张封面另有单张潜力。
           </p>
         </div>
       </details>
@@ -6706,6 +6712,15 @@ const ReleaseCard = memo(function ReleaseCard({
             </span>
           )}
         </p>
+        {(item.source_name || item.verified_at) && (
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11px] text-[var(--dim)] tabular-nums">
+            <span>来源 {item.source_name}</span>
+            {item.verified_at && <span>· 查于 {formatDateYMD(item.verified_at)}</span>}
+            {item.cover_checked_at && (
+              <span>· 封面查于 {formatDateYMD(item.cover_checked_at)}</span>
+            )}
+          </p>
+        )}
         {/* 卡片分层：变体数/价格/creators/讨论度/升值/跨刊/降价留在
             点开后的详情；卡面只留「想预定」和「你标过上一期」状态。 */}
         {(marked > 0 || prevIssueLabel) && (
@@ -7126,6 +7141,14 @@ function ReleaseDetail({
           >
             来源：{item.source_name}&nbsp;↗
           </a>
+          <span className="ml-3 text-xs text-[var(--dim)] tabular-nums">
+            {item.verified_at
+              ? `核查于 ${formatDateYMD(item.verified_at)}`
+              : "未记录核查日期"}
+            {item.cover_checked_at
+              ? ` · 封面查于 ${formatDateYMD(item.cover_checked_at)}`
+              : ""}
+          </span>
         </div>
       </div>
 
@@ -8200,6 +8223,9 @@ const DealCard = memo(function DealCard({ deal }: { deal: Deal }) {
               {` · ${formatExpiry(deal.expires_at)}`}
             </span>
           )}
+          <span className="whitespace-nowrap">
+            {` · 发现于 ${formatDateYMD(deal.found_date)}`}
+          </span>
         </span>
       </span>
     </a>

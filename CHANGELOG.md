@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.0 — 2026-12-26（本地更新，未发布）
+
+- 数据可信度：`list_releases` 增加 `verified_at`、`cover_checked_at` 返回；新刊卡显示来源名与核查/封面查于日期，详情来源链接旁显示核查日期（未记录明确标出）。
+- 讨论度/升值分数 summary 加「AI 估」标签，说明文案改为“是 AI 估算，不是事实”。
+- 中城 DealCard 显示发现日期 `found_date`。热炒卡片原有来源+查于日期保留。
+
 ## 1.14.0 — 2026-12-26（本地更新，未发布）
 
 - 新用户空墙时显示 3 步引导（选偏好 / AI 调度与费用 / 去收藏手动添加），可跳过；跳过状态存 localStorage `comic-wall-onboarding-dismissed-v1`。
