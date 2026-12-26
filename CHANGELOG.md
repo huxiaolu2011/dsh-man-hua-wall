@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.0 — 2026-12-26（本地更新，未发布）
+
+- 手动添加明确说明：只保存填写内容，不自动查封面/价格/估值；填 LOCG 编号（纯数字或 /comic/ 链接）后，保存时把 source 指向 LOCG 页面（`source_name=LOCG`, `source_url=.../comic/<id>`）。
+- 收藏卡在条目有 `locg_id` 且缺 creators 或变体画师时显示「LOCG 一键补全」按钮；调用 `POST /manhua/api/locg-enrich`（单并发保护），复用 enrichLocgMetadata 只补空白的 variant artist / creators，不补封面、不动价格/升值/标记。
+- `locg-metadata.ts` 补支持仅带 `locg_id` 的条目构建 LOCG URL；手动添加无法在保存时自动补的封面仍需上传或另补，查不到会显示无数据。
+
 ## 1.16.0 — 2026-12-26（本地更新，未发布）
 
 - 已收藏筛选：状态（全部/待到货/已到手/在读/已评级/有签名/待付/缺封面）、出版社、渠道（预设+自定义+未填计数）；筛选时系列分组自动展开，命中显示「筛选命中 N / 共 M 本」。

@@ -3813,6 +3813,14 @@ async function toggleAiSchedule(input) {
   });
   return readJsonResponse(res);
 }
+async function enrichLocgTitle(title) {
+  const res = await fetch("/manhua/api/locg-enrich", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title })
+  });
+  return readJsonResponse(res);
+}
 
 // client/src/theme.ts
 var import_react = require("react");
@@ -7117,7 +7125,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.16.0"
+                    children: "v1.17.0"
                   }
                 )
               ] }),
@@ -8997,6 +9005,24 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
     },
     onError: () => setQuickError("\u72B6\u6001\u6CA1\u4FDD\u5B58\u4E0A\uFF0C\u518D\u8BD5\u4E00\u6B21\u3002")
   });
+  const [locgBusy, setLocgBusy] = (0, import_react4.useState)(false);
+  const [locgNotice, setLocgNotice] = (0, import_react4.useState)("");
+  const needsLocgMeta = Boolean(item.locg_id) && (!(item.creators ?? "").trim() || item.variants.some((variant) => !(variant.artist ?? "").trim()));
+  const runLocgEnrich = async () => {
+    setLocgBusy(true);
+    setLocgNotice("");
+    try {
+      const result = await enrichLocgTitle(item.title);
+      setLocgNotice(result.message || "LOCG \u8865\u5168\u5DF2\u5B8C\u6210\u3002");
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+    } catch (error) {
+      setLocgNotice(
+        `LOCG \u8865\u5168\u5931\u8D25\uFF1A${String(error?.message ?? error)}`
+      );
+    } finally {
+      setLocgBusy(false);
+    }
+  };
   const marked = purchasedVariants(item);
   const markedCover = marked.find((variant) => variantCoverSrc(variant) !== null) ?? marked[0] ?? null;
   const coverSrc2 = markedCover ? variantCoverSrc(markedCover) : releaseCoverSrc(item);
@@ -9156,6 +9182,21 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
           ),
           quickError && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { role: "alert", className: "text-xs font-bold text-[var(--marvel)]", children: quickError })
         ] }),
+        needsLocgMeta && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: () => void runLocgEnrich(),
+              disabled: locgBusy,
+              "aria-label": `\u7528 LOCG \u4E00\u952E\u8865\u5168\u300A${item.title}\u300B\u7F3A\u5931\u7684\u753B\u5E08\u548C\u7F16\u5267`,
+              className: "min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60",
+              children: locgBusy ? "LOCG \u67E5\u8BE2\u4E2D\u2026" : "LOCG \u4E00\u952E\u8865\u5168"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[11px] text-[var(--dim)]", children: "\u53EA\u8865\u7A7A\u767D\u7684\u753B\u5E08 / \u7F16\u5267\uFF1B\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u6539\u4EF7\u683C" })
+        ] }),
+        locgNotice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { role: "status", className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: locgNotice }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PurchaseRecordForm, { item })
       ]
     }
@@ -9297,7 +9338,9 @@ function ManualCollectionForm({
         const releaseDate = text("release_date");
         const variantName = text("variant_name") || "\u4E3B\u5C01\u9762";
         const artist = text("artist");
-        const locgId = text("locg_id");
+        const locgRaw = text("locg_id");
+        const locgDigits = locgRaw.match(/\/comic\/(\d+)/)?.[1] ?? (/^\d+$/.test(locgRaw) ? locgRaw : "");
+        const locgId = locgDigits || locgRaw;
         const edition = text("edition");
         const coverStatus = text("cover_status");
         const purchasedAt = text("purchased_at");
@@ -9345,8 +9388,8 @@ function ManualCollectionForm({
             release_date: releaseDate,
             kind: "\u5355\u520A",
             manual: true,
-            source_name: "\u624B\u52A8\u6DFB\u52A0",
-            source_url: `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
+            source_name: locgDigits ? "LOCG" : "\u624B\u52A8\u6DFB\u52A0",
+            source_url: locgDigits ? `https://leagueofcomicgeeks.com/comic/${locgDigits}` : `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
             ...locgId ? { locg_id: locgId } : {},
             ...edition ? { edition } : {},
             ...coverStatus ? {
@@ -9398,7 +9441,7 @@ function ManualCollectionForm({
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u753B\u5E08\u9650\u5B9A\u53EF\u81EA\u5DF1\u5F55\u5165\uFF1B\u4E66\u540D + \u51FA\u7248\u793E + \u53D1\u552E\u65E5\u5FC5\u586B\uFF0C\u5176\u4F59\u53EF\u4E4B\u540E\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u8865\u3002\u4FDD\u5B58\u540E\u81EA\u52A8\u8FDB\u300C\u5DF2\u6536\u85CF\u300D\u5E76\u521B\u5EFA\u8D2D\u4E70\u53F0\u8D26\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u753B\u5E08\u9650\u5B9A\u53EF\u81EA\u5DF1\u5F55\u5165\uFF1B\u4E66\u540D + \u51FA\u7248\u793E + \u53D1\u552E\u65E5\u5FC5\u586B\uFF0C\u5176\u4F59\u53EF\u4E4B\u540E\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u8865\u3002\u4FDD\u5B58\u540E\u81EA\u52A8\u8FDB\u300C\u5DF2\u6536\u85CF\u300D\u5E76\u521B\u5EFA\u8D2D\u4E70\u53F0\u8D26\u3002\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u4F60\u586B\u5199\u7684\u5185\u5BB9\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u67E5\u8BE2\u5C01\u9762\u3001\u4EF7\u683C\u6216\u4F30\u503C\uFF1B\u586B\u4E86 LOCG \u7F16\u53F7\u7684\uFF0C\u4FDD\u5B58\u540E\u53EF\u5728\u6536\u85CF\u5361\u4E0A\u70B9\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\uFF0C\u53EA\u8865\u7A7A\u767D\u7684\u753B\u5E08 / \u7F16\u5267\uFF08\u4E0D\u8865\u5C01\u9762\uFF09\u3002\u67E5\u4E0D\u5230\u4F1A\u663E\u793A\u65E0\u6570\u636E\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 grid gap-2 sm:grid-cols-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
             "\u4E66\u540D *",
@@ -9509,7 +9552,8 @@ function ManualCollectionForm({
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "LOCG \u7F16\u53F7\uFF08\u53EF\u4E0D\u586B\uFF09",
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "locg_id", maxLength: 80, placeholder: "LOCG \u8BE6\u60C5\u9875 /comic/ \u540E\u7684\u6570\u5B57", className: fieldClass })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "locg_id", maxLength: 80, placeholder: "LOCG \u8BE6\u60C5\u9875 /comic/ \u540E\u7684\u6570\u5B57", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block text-[11px] font-normal text-[var(--dim)]", children: "\u53EF\u586B\u7EAF\u6570\u5B57\u6216\u6574\u6761 /comic/ \u94FE\u63A5\uFF1B\u4FDD\u5B58\u540E\u5361\u7247\u4E0A\u624D\u6709\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u3002" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u7248\u6B21\uFF08\u53EF\u4E0D\u586B\uFF09",

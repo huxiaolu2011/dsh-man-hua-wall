@@ -130,7 +130,9 @@ export async function enrichLocgMetadata(
     release_date: r.release_date,
     locg_url: /leagueofcomicgeeks\.com\/comic\/\d+/.test(String(r.source_url ?? ""))
       ? r.source_url
-      : null,
+      : /^\d+$/.test(String(r.locg_id ?? "").trim())
+        ? `https://leagueofcomicgeeks.com/comic/${String(r.locg_id).trim()}`
+        : null,
   }));
   fs.writeFileSync(planPath, JSON.stringify({ books: planBooks }, null, 2), "utf8");
   if (args.dry_run) {

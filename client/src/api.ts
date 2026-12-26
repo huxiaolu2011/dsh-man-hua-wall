@@ -60,3 +60,21 @@ export async function toggleAiSchedule(input: {
   });
   return readJsonResponse(res) as Promise<AiSchedulesData>;
 }
+
+export type LocgEnrichResult = {
+  ok: boolean;
+  message: string;
+  artists_added?: number;
+  creators_set?: number;
+  errors?: string[];
+  missing_metadata?: Array<{ title: string; note: string }>;
+};
+
+export async function enrichLocgTitle(title: string): Promise<LocgEnrichResult> {
+  const res = await fetch("/manhua/api/locg-enrich", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  return readJsonResponse(res) as Promise<LocgEnrichResult>;
+}

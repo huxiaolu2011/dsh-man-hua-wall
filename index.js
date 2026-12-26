@@ -293,6 +293,7 @@ export function apply(ctx) {
   const runtimePromise = createRuntime({ packageRoot: PACKAGE_ROOT, dataDir });
   let scheduler = null;
   let scheduleService = null;
+  const locgEnrichInFlight = new Set();
   // Surface startup failures in the DSH log immediately.
   runtimePromise.then(
     (rt) => {
@@ -365,7 +366,7 @@ export function apply(ctx) {
             return sendJson(res, 200, {
               ok: true,
               name,
-              version: "1.16.0",
+              version: "1.17.0",
               actions: Object.keys(rt.actions).length,
               dataDir: rt.paths.dataDir,
               dbFile: rt.paths.dbFile,
@@ -439,6 +440,28 @@ export function apply(ctx) {
                 afterManaged.every((task) => task.status === "active"),
             );
             return sendJson(res, 200, await listManagedSchedules());
+          }
+
+          if (method === "POST" && pathname === "/api/locg-enrich") {
+            const rt = await getRuntime();
+            const body = await readJsonBody(req);
+            const title = String(body?.title ?? "").trim();
+            if (!title) return sendJson(res, 400, { error: "缺少书名" });
+            if (locgEnrichInFlight.has(title)) {
+              return sendJson(res, 409, { error: "这本的 LOCG 补全正在进行中，请稍等。" });
+            }
+            locgEnrichInFlight.add(title);
+            try {
+              const result = await enrichLocgMetadata(
+                rt,
+                PACKAGE_ROOT,
+                { titles: [title], limit: 1 },
+                (...a) => console.log("[man-hua metadata]", ...a),
+              );
+              return sendJson(res, 200, result);
+            } finally {
+              locgEnrichInFlight.delete(title);
+            }
           }
 
           const actionMatch = /^\/api\/actions\/([^/]+)$/.exec(pathname);

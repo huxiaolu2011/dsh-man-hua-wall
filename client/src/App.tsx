@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "./shim";
 import {
   api,
+  enrichLocgTitle,
   getAiSchedules,
   toggleAiSchedule,
   type AiSchedulesData,
@@ -2160,7 +2161,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.16.0
+                v1.17.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -4394,6 +4395,27 @@ const FavoriteCard = memo(function FavoriteCard({
     },
     onError: () => setQuickError("状态没保存上，再试一次。"),
   });
+  const [locgBusy, setLocgBusy] = useState(false);
+  const [locgNotice, setLocgNotice] = useState("");
+  const needsLocgMeta =
+    Boolean(item.locg_id) &&
+    (!(item.creators ?? "").trim() ||
+      item.variants.some((variant) => !(variant.artist ?? "").trim()));
+  const runLocgEnrich = async () => {
+    setLocgBusy(true);
+    setLocgNotice("");
+    try {
+      const result = await enrichLocgTitle(item.title);
+      setLocgNotice(result.message || "LOCG 补全已完成。");
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+    } catch (error) {
+      setLocgNotice(
+        `LOCG 补全失败：${String((error as Error)?.message ?? error)}`,
+      );
+    } finally {
+      setLocgBusy(false);
+    }
+  };
   const marked = purchasedVariants(item);
   // 只展示你确定购入的那张封面（可能是 Cover B/C 变体），不拿主封面
   // 顶替；多张确定购入了也只用一张（优先有图的那张）。没图的标记显示
@@ -4593,6 +4615,27 @@ const FavoriteCard = memo(function FavoriteCard({
           )}
         </div>
       )}
+      {needsLocgMeta && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void runLocgEnrich()}
+            disabled={locgBusy}
+            aria-label={`用 LOCG 一键补全《${item.title}》缺失的画师和编剧`}
+            className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60"
+          >
+            {locgBusy ? "LOCG 查询中…" : "LOCG 一键补全"}
+          </button>
+          <span className="text-[11px] text-[var(--dim)]">
+            只补空白的画师 / 编剧；不补封面、不改价格
+          </span>
+        </div>
+      )}
+      {locgNotice && (
+        <p role="status" className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+          {locgNotice}
+        </p>
+      )}
       <PurchaseRecordForm item={item} />
     </article>
   );
@@ -4765,7 +4808,11 @@ function ManualCollectionForm({
         const releaseDate = text("release_date");
         const variantName = text("variant_name") || "主封面";
         const artist = text("artist");
-        const locgId = text("locg_id");
+        const locgRaw = text("locg_id");
+        const locgDigits =
+          locgRaw.match(/\/comic\/(\d+)/)?.[1] ??
+          (/^\d+$/.test(locgRaw) ? locgRaw : "");
+        const locgId = locgDigits || locgRaw;
         const edition = text("edition");
         const coverStatus = text("cover_status");
         const purchasedAt = text("purchased_at");
@@ -4817,8 +4864,10 @@ function ManualCollectionForm({
             release_date: releaseDate,
             kind: "单刊",
             manual: true,
-            source_name: "手动添加",
-            source_url: `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
+            source_name: locgDigits ? "LOCG" : "手动添加",
+            source_url: locgDigits
+              ? `https://leagueofcomicgeeks.com/comic/${locgDigits}`
+              : `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
             ...(locgId ? { locg_id: locgId } : {}),
             ...(edition ? { edition } : {}),
             ...(coverStatus
@@ -4876,7 +4925,7 @@ function ManualCollectionForm({
         </button>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
-        漫展 / 店家 / 画师限定可自己录入；书名 + 出版社 + 发售日必填，其余可之后在购买记录里补。保存后自动进「已收藏」并创建购买台账。
+        漫展 / 店家 / 画师限定可自己录入；书名 + 出版社 + 发售日必填，其余可之后在购买记录里补。保存后自动进「已收藏」并创建购买台账。手动添加只保存你填写的内容，不会自动查询封面、价格或估值；填了 LOCG 编号的，保存后可在收藏卡上点「LOCG 一键补全」，只补空白的画师 / 编剧（不补封面）。查不到会显示无数据。
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
@@ -5006,6 +5055,9 @@ function ManualCollectionForm({
         <label className="text-xs font-bold text-[var(--dim)]">
           LOCG 编号（可不填）
           <input name="locg_id" maxLength={80} placeholder="LOCG 详情页 /comic/ 后的数字" className={fieldClass} />
+          <span className="mt-1 block text-[11px] font-normal text-[var(--dim)]">
+            可填纯数字或整条 /comic/ 链接；保存后卡片上才有「LOCG 一键补全」。
+          </span>
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
           版次（可不填）
