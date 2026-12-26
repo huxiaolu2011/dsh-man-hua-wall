@@ -1880,7 +1880,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.10.0
+                v1.11.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -4163,6 +4163,118 @@ const FavoriteCard = memo(function FavoriteCard({
   );
 });
 
+type TitleSuggestion = {
+  key: string;
+  value: string;
+  label: string;
+  sub: string;
+  aliases: string[];
+};
+
+const TITLE_SUGGESTION_ALIASES = [
+  { en: "Absolute Batman", zh: "绝对蝙蝠侠" },
+  { en: "Absolute Superman", zh: "绝对超人" },
+  { en: "Absolute Wonder Woman", zh: "绝对神奇女侠" },
+  { en: "Absolute Flash", zh: "绝对闪电侠" },
+  { en: "Absolute Green Lantern", zh: "绝对绿灯侠" },
+  { en: "Absolute Martian Manhunter", zh: "绝对火星猎人" },
+] as const;
+
+function normalizeTitleSearch(value: string): string {
+  return value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\-_:：·・'’.,，。()（）【】[\]]+/g, "");
+}
+
+function isOrderedSubsequence(needle: string, haystack: string): boolean {
+  let at = 0;
+  for (const char of haystack) {
+    if (char === needle[at]) at += 1;
+    if (at === needle.length) return true;
+  }
+  return false;
+}
+
+function fuzzyTitleScore(query: string, text: string): number {
+  const q = normalizeTitleSearch(query);
+  const t = normalizeTitleSearch(text);
+  if (!q || !t) return -1;
+  if (t === q) return 1000;
+  if (t.startsWith(q)) return 900 - Math.min(t.length - q.length, 100);
+  const index = t.indexOf(q);
+  if (index >= 0) return 800 - Math.min(index, 100);
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const initials = words.map((word) => word[0]).join("");
+  if (words.length > 1 && initials.startsWith(q)) {
+    return 700 - Math.min(initials.length - q.length, 100);
+  }
+  if (q.length >= 2 && isOrderedSubsequence(q, t)) {
+    return 400 - Math.min(t.length - q.length, 100);
+  }
+  return -1;
+}
+
+function buildTitleSuggestions(
+  query: string,
+  releases: ReleasesData | undefined,
+  wall: Wall | undefined,
+): TitleSuggestion[] {
+  const q = normalizeTitleSearch(query);
+  if (q.length < 2) return [];
+  const candidates = new Map<string, TitleSuggestion>();
+  const add = (candidate: Omit<TitleSuggestion, "key">) => {
+    const key = normalizeTitleSearch(candidate.value);
+    if (!key || candidates.has(key)) return;
+    candidates.set(key, { ...candidate, key });
+  };
+  for (const item of releases?.items ?? []) {
+    add({
+      value: item.title,
+      label: item.title,
+      sub: `新刊日历 · ${item.publisher_label}`,
+      aliases: [item.title],
+    });
+  }
+  for (const item of wall?.items ?? []) {
+    const zh = (item.title_zh ?? "").trim();
+    const en = (item.title_en ?? "").trim();
+    const cleanZh = zh.replace(/\s*[（(]暂译[）)]\s*$/g, "").trim() || zh;
+    if (cleanZh || en) {
+      add({
+        value: cleanZh || en,
+        label: cleanZh || en,
+        sub: `推荐墙${en ? ` · ${en}` : ""}`,
+        aliases: [cleanZh, zh, en].filter(Boolean),
+      });
+    }
+  }
+  for (const hint of TITLE_SUGGESTION_ALIASES) {
+    add({
+      value: hint.en,
+      label: hint.en,
+      sub: `${hint.zh} · 预设别名`,
+      aliases: [hint.en, hint.zh],
+    });
+  }
+  return [...candidates.values()]
+    .map((candidate) => ({
+      candidate,
+      score: Math.max(
+        ...candidate.aliases.map((alias) => fuzzyTitleScore(query, alias)),
+      ),
+    }))
+    .filter((entry) => entry.score >= 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.candidate.label.length - b.candidate.label.length ||
+        a.candidate.label.localeCompare(b.candidate.label),
+    )
+    .slice(0, 8)
+    .map((entry) => entry.candidate);
+}
+
 // 购买台账 / 到货阅读：已收藏的刊才会看到。字段都可留空；留空 = null。
 function ManualCollectionForm({
   onCancel,
@@ -4174,6 +4286,13 @@ function ManualCollectionForm({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [titleQuery, setTitleQuery] = useState("");
+  const [titleSuggestionsOpen, setTitleSuggestionsOpen] = useState(false);
+  const titleSuggestions = buildTitleSuggestions(
+    titleQuery,
+    queryClient.getQueryData<ReleasesData>(["releases"]),
+    queryClient.getQueryData<Wall>(["recommendations"]),
+  );
   const fieldClass =
     "mt-1 block min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)]";
   return (
@@ -4303,8 +4422,66 @@ function ManualCollectionForm({
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
           书名 *
-          <input name="title" required maxLength={300} autoFocus placeholder="如 Chainkata #3" className={fieldClass} />
+          <input
+            name="title"
+            required
+            maxLength={300}
+            autoFocus
+            autoComplete="off"
+            value={titleQuery}
+            onChange={(event) => {
+              const value = event.target.value;
+              setTitleQuery(value);
+              setTitleSuggestionsOpen(
+                normalizeTitleSearch(value).length >= 2 && value.length > 0,
+              );
+            }}
+            onFocus={() => {
+              if (normalizeTitleSearch(titleQuery).length >= 2) {
+                setTitleSuggestionsOpen(true);
+              }
+            }}
+            placeholder="如 Chainkata #3 / 输入 Abs 或 绝对超"
+            aria-label="书名，输入时显示模糊联想"
+            aria-autocomplete="list"
+            className={fieldClass}
+          />
         </label>
+        {titleSuggestionsOpen && titleSuggestions.length > 0 && (
+          <div className="sm:col-span-2">
+            <p className="text-xs font-bold text-[var(--dim)]">
+              模糊联想 · 点一行回填书名
+            </p>
+            <div
+              role="listbox"
+              aria-label="书名模糊联想"
+              className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--bg)] p-1"
+            >
+              {titleSuggestions.map((suggestion) => (
+                <button
+                  key={suggestion.key}
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onClick={() => {
+                    setTitleQuery(suggestion.value);
+                    setTitleSuggestionsOpen(false);
+                  }}
+                  className="flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1 text-left hover:bg-[var(--chip)]"
+                >
+                  <span className="text-sm font-bold text-[var(--text)]">
+                    {suggestion.label}
+                  </span>
+                  {suggestion.sub && (
+                    <span className="text-xs text-[var(--dim)]">
+                      {suggestion.sub}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <label className="text-xs font-bold text-[var(--dim)]">
           出版社 *
           <input name="publisher" required maxLength={50} list="manual-publisher-options" placeholder="如 Image / 独立出版" className={fieldClass} />
