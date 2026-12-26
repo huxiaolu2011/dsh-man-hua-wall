@@ -2160,7 +2160,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.15.0
+                v1.16.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -4186,6 +4186,17 @@ const FAVORITE_SORTS = [
 ] as const;
 type FavoriteSort = (typeof FAVORITE_SORTS)[number]["key"];
 const FAVORITE_SORT_STORAGE_KEY = "comic-wall-collection-sort";
+const FAVORITE_STATUS_FILTERS = [
+  { key: "all", label: "全部" },
+  { key: "ordered", label: "待到货" },
+  { key: "in_hand", label: "已到手" },
+  { key: "reading", label: "在读" },
+  { key: "graded", label: "已评级" },
+  { key: "signed", label: "有签名" },
+  { key: "unpaid", label: "待付" },
+  { key: "missing_cover", label: "缺封面" },
+] as const;
+type FavoriteStatusFilter = (typeof FAVORITE_STATUS_FILTERS)[number]["key"];
 const FAVORITE_PUBLISHER_ZONE_ORDER = [
   "DC", "Marvel", "Image", "Dark Horse", "IDW", "BOOM!", "Dynamite", "Titan",
 ] as const;
@@ -4347,12 +4358,42 @@ const FavoriteCard = memo(function FavoriteCard({
   removing,
   onOpen,
   onRemove,
+  selectable = false,
+  selected = false,
+  onSelect,
 }: {
   item: Release;
   removing: boolean;
   onOpen: (id: number) => void;
   onRemove: () => void;
+  selectable?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
 }) {
+  const queryClient = useQueryClient();
+  const [quickError, setQuickError] = useState("");
+  const currentStage = item.purchase_record?.stage ?? "ordered";
+  const nextStage: PurchaseStage | null =
+    currentStage === "ordered"
+      ? "arrived"
+      : currentStage === "arrived"
+        ? "reading"
+        : currentStage === "reading"
+          ? "read"
+          : null;
+  const quickStage = useMutation({
+    mutationFn: (stage: PurchaseStage) =>
+      api.set_purchase_record({
+        title: item.title,
+        release_date: item.release_date,
+        stage,
+      }),
+    onSuccess: async () => {
+      setQuickError("");
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+    },
+    onError: () => setQuickError("状态没保存上，再试一次。"),
+  });
   const marked = purchasedVariants(item);
   // 只展示你确定购入的那张封面（可能是 Cover B/C 变体），不拿主封面
   // 顶替；多张确定购入了也只用一张（优先有图的那张）。没图的标记显示
@@ -4371,6 +4412,18 @@ const FavoriteCard = memo(function FavoriteCard({
       aria-label={`已收藏：《${item.title}》`}
       className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3"
     >
+      {selectable && (
+        <label className="mb-2 flex min-h-9 items-center gap-2 text-xs font-bold">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onSelect?.()}
+            aria-label={`批量选择《${item.title}》`}
+            className="h-4 w-4"
+          />
+          {selected ? "已选入批量操作" : "勾选这本"}
+        </label>
+      )}
       <div className="flex gap-3">
         <button
           type="button"
@@ -4517,6 +4570,29 @@ const FavoriteCard = memo(function FavoriteCard({
           {removing ? "移除中…" : "已收藏"}
         </button>
       </div>
+      {nextStage && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[var(--dim)]">
+            当前：{PURCHASE_STAGE_LABEL[currentStage]}
+          </span>
+          <button
+            type="button"
+            onClick={() => quickStage.mutate(nextStage)}
+            disabled={quickStage.isPending}
+            aria-label={`把《${item.title}》标记为${PURCHASE_STAGE_LABEL[nextStage]}`}
+            className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60"
+          >
+            {quickStage.isPending
+              ? "保存中…"
+              : `标记${PURCHASE_STAGE_LABEL[nextStage]}`}
+          </button>
+          {quickError && (
+            <span role="alert" className="text-xs font-bold text-[var(--marvel)]">
+              {quickError}
+            </span>
+          )}
+        </div>
+      )}
       <PurchaseRecordForm item={item} />
     </article>
   );
@@ -5398,6 +5474,22 @@ const FavoritesView = memo(function FavoritesView({
   const [expandedSeries, setExpandedSeries] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [statusFilter, setStatusFilter] =
+    useState<FavoriteStatusFilter>("all");
+  const [publisherFilter, setPublisherFilter] = useState("all");
+  const [channelFilter, setChannelFilter] = useState("all");
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedFavIds, setSelectedFavIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  const [batchStage, setBatchStage] = useState("");
+  const [batchLocation, setBatchLocation] = useState("");
+  const [batchChannel, setBatchChannel] = useState("");
+  const [batchSale, setBatchSale] = useState("");
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -5508,6 +5600,72 @@ const FavoritesView = memo(function FavoritesView({
   });
   const items = data?.items ?? [];
   const favorites = items.filter((item) => purchasedCount(item) > 0);
+  const favoriteChannel = (item: Release) =>
+    (item.purchase_record?.channel ?? "").trim();
+  const favoriteChannels = Array.from(
+    new Set([
+      ...PURCHASE_CHANNEL_PRESETS,
+      ...favorites.map(favoriteChannel).filter(Boolean),
+    ]),
+  );
+  const favoriteChannelCounts = new Map<string, number>();
+  let noChannelCount = 0;
+  for (const item of favorites) {
+    const channel = favoriteChannel(item);
+    if (!channel) noChannelCount += 1;
+    else favoriteChannelCounts.set(channel, (favoriteChannelCounts.get(channel) ?? 0) + 1);
+  }
+  const favoritePublisherChoices = Array.from(
+    new Set(favorites.map(favoritePublisherZone)),
+  );
+  const visibleFavorites = favorites.filter((item) => {
+    const rec = item.purchase_record;
+    switch (statusFilter) {
+      case "ordered":
+        if (rec && rec.stage !== "ordered") return false;
+        break;
+      case "in_hand":
+        if (!rec || rec.stage === "ordered") return false;
+        break;
+      case "reading":
+        if (rec?.stage !== "reading") return false;
+        break;
+      case "graded":
+        if (!rec?.grading_company || rec.grade == null) return false;
+        break;
+      case "signed":
+        if (!rec?.signed_by) return false;
+        break;
+      case "unpaid":
+        if ((rec?.unpaid_price ?? 0) <= 0) return false;
+        break;
+      case "missing_cover":
+        if (purchasedVariants(item).some((variant) => variantCoverSrc(variant) !== null)) {
+          return false;
+        }
+        break;
+      default:
+        break;
+    }
+    if (
+      publisherFilter !== "all" &&
+      favoritePublisherZone(item) !== publisherFilter
+    ) {
+      return false;
+    }
+    if (channelFilter !== "all") {
+      if (channelFilter === "__none__") {
+        if (favoriteChannel(item)) return false;
+      } else if (favoriteChannel(item) !== channelFilter) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const filtersActive =
+    statusFilter !== "all" ||
+    publisherFilter !== "all" ||
+    channelFilter !== "all";
   const issueNumberOf = (item: Release) => {
     const match = /#\s*(\d+)/.exec(item.title);
     return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
@@ -5517,7 +5675,7 @@ const FavoritesView = memo(function FavoritesView({
       favoriteSortableName(a.title),
       favoriteSortableName(b.title),
     ) || a.id - b.id;
-  const sortedFavorites = [...favorites].sort((a, b) => {
+  const sortedFavorites = [...visibleFavorites].sort((a, b) => {
     if (sort === "series" || sort === "alpha") {
       const aName = favoriteSeriesOf(a).name;
       const bName = favoriteSeriesOf(b).name;
@@ -5625,6 +5783,151 @@ const FavoritesView = memo(function FavoritesView({
       else next.add(key);
       return next;
     });
+  };
+  const orderedFavorites =
+    sort === "series" || sort === "alpha"
+      ? favoritePublisherZones.flatMap((zone) =>
+          zone.groups.flatMap((group) => group.items),
+        )
+      : sort === "location"
+        ? favoriteLocationGroups.flatMap((group) => group.items)
+        : sortedFavorites;
+  const copyFavoriteList = async () => {
+    const lines = [
+      "漫画推荐墙 · 已收藏清单",
+      ...orderedFavorites.map((item, index) => {
+        const rec = item.purchase_record;
+        const stage = rec?.stage
+          ? PURCHASE_STAGE_LABEL[rec.stage]
+          : "未登记状态";
+        const location = rec?.storage_location?.trim();
+        return `${index + 1}. ${item.title} — ${stage}${location ? ` · 位置 ${location}` : ""}`;
+      }),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    window.setTimeout(() => setCopyState("idle"), 3000);
+  };
+  const selectedFavoriteItems = favorites.filter((item) =>
+    selectedFavIds.has(item.id),
+  );
+  const toggleSelectedFavorite = (id: number) => {
+    setSelectedFavIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const selectAllVisibleFavorites = () =>
+    setSelectedFavIds(new Set(sortedFavorites.map((item) => item.id)));
+  const applyBatchUpdate = async () => {
+    const payload: {
+      stage?: PurchaseStage;
+      storage_location?: string;
+      channel?: string;
+      sale_status?: "holding" | "for_sale" | "sold";
+    } = {};
+    if (batchStage) payload.stage = batchStage as PurchaseStage;
+    if (batchLocation.trim()) payload.storage_location = batchLocation.trim();
+    if (batchChannel.trim()) payload.channel = batchChannel.trim();
+    if (batchSale) {
+      payload.sale_status = batchSale as "holding" | "for_sale" | "sold";
+    }
+    if (Object.keys(payload).length === 0) {
+      setNotice("批量更新：先填要改的状态、位置、渠道或出售状态。");
+      return;
+    }
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("先勾选要批量更新的收藏。");
+      return;
+    }
+    setBatchBusy(true);
+    let updated = 0;
+    try {
+      for (const item of selectedFavoriteItems) {
+        await api.set_purchase_record({
+          title: item.title,
+          release_date: item.release_date,
+          ...payload,
+        });
+        updated += 1;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(`已批量更新 ${updated} 本。`);
+      setSelectedFavIds(new Set());
+      setBatchStage("");
+      setBatchLocation("");
+      setBatchChannel("");
+      setBatchSale("");
+    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(
+        `批量更新中途失败，已成功 ${updated} 本：${String((error as Error)?.message ?? error)}`,
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const removeSelectedFavorites = async () => {
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("先勾选要移出的收藏。");
+      return;
+    }
+    if (
+      !window.confirm(
+        `移出 ${selectedFavoriteItems.length} 本已收藏？只是取消“已确定购入”，想预定星标不受影响。`,
+      )
+    ) {
+      return;
+    }
+    setBatchBusy(true);
+    let removed = 0;
+    try {
+      for (const item of selectedFavoriteItems) {
+        for (const variant of purchasedVariants(item)) {
+          await api.set_variant_purchased({
+            title: item.title,
+            release_date: item.release_date,
+            variant_name: variant.name,
+            purchased: false,
+          });
+        }
+        removed += 1;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(`已批量移出 ${removed} 本收藏。`);
+      setSelectedFavIds(new Set());
+      setBatchMode(false);
+    } catch (error) {
+      await queryClient.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(
+        `批量移出中途失败，已移出 ${removed} 本：${String((error as Error)?.message ?? error)}`,
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const exportSelectedFavorites = () => {
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("先勾选要导出的收藏。");
+      return;
+    }
+    const blob = new Blob(
+      [JSON.stringify(selectedFavoriteItems, null, 2)],
+      { type: "application/json" },
+    );
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `漫画墙-已收藏-${new Date().toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice(`已导出选中 ${selectedFavoriteItems.length} 本的 JSON。`);
   };
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const purchaseStageCounts: Record<PurchaseStage, number> = {
@@ -5810,6 +6113,223 @@ const FavoritesView = memo(function FavoritesView({
               );
             })}
           </div>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="text-xs text-[var(--dim)]">
+              状态
+              <select
+                aria-label="按到货阅读或收藏特征筛选"
+                value={statusFilter}
+                onChange={(event) =>
+                  setStatusFilter(event.target.value as FavoriteStatusFilter)
+                }
+                className="ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]"
+              >
+                {FAVORITE_STATUS_FILTERS.map((filter) => (
+                  <option key={filter.key} value={filter.key}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-[var(--dim)]">
+              出版社
+              <select
+                aria-label="按出版社筛选已收藏"
+                value={publisherFilter}
+                onChange={(event) => setPublisherFilter(event.target.value)}
+                className="ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]"
+              >
+                <option value="all">全部</option>
+                {favoritePublisherChoices.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-[var(--dim)]">
+              渠道
+              <select
+                aria-label="按购买渠道筛选已收藏"
+                value={channelFilter}
+                onChange={(event) => setChannelFilter(event.target.value)}
+                className="ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]"
+              >
+                <option value="all">全部</option>
+                {favoriteChannels.map((name) => (
+                  <option key={name} value={name}>
+                    {name}（{favoriteChannelCounts.get(name) ?? 0}）
+                  </option>
+                ))}
+                <option value="__none__">未填（{noChannelCount}）</option>
+              </select>
+            </label>
+            {filtersActive && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setPublisherFilter("all");
+                  setChannelFilter("all");
+                }}
+                className="min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold"
+              >
+                清空筛选
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={batchMode}
+              onClick={() => {
+                setBatchMode((value) => !value);
+                setSelectedFavIds(new Set());
+              }}
+              className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold"
+            >
+              {batchMode ? "退出批量" : "批量操作"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyFavoriteList()}
+              disabled={orderedFavorites.length === 0}
+              className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-50"
+            >
+              {copyState === "copied"
+                ? "已复制清单"
+                : copyState === "failed"
+                  ? "复制失败，再点一次"
+                  : `复制清单（${orderedFavorites.length}）`}
+            </button>
+          </div>
+          {filtersActive && (
+            <p role="status" className="mt-1 text-xs text-[var(--dim)] tabular-nums">
+              筛选命中 {visibleFavorites.length} / 共 {favorites.length} 本；系列分组已自动展开。
+            </p>
+          )}
+          {visibleFavorites.length === 0 && (
+            <div className="mt-3 rounded-xl border border-dashed border-[var(--line)] px-3 py-5 text-center text-sm text-[var(--dim)]">
+              没有符合当前筛选的收藏。
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setPublisherFilter("all");
+                  setChannelFilter("all");
+                }}
+                className="ml-2 min-h-9 rounded-full border border-[var(--ink)] px-3 text-xs font-bold text-[var(--text)]"
+              >
+                清空筛选
+              </button>
+            </div>
+          )}
+          {batchMode && (
+            <div className="mt-2 rounded-xl border border-[var(--ink)] bg-[var(--bg)] p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-black tabular-nums">
+                  已选 {selectedFavoriteItems.length} 本
+                </p>
+                <button
+                  type="button"
+                  onClick={selectAllVisibleFavorites}
+                  className="min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold"
+                >
+                  全选当前 {sortedFavorites.length} 本
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedFavIds(new Set())}
+                  className="min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold"
+                >
+                  取消选择
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="text-xs text-[var(--dim)]">
+                  到货阅读
+                  <select
+                    aria-label="批量改到货阅读状态"
+                    value={batchStage}
+                    onChange={(event) => setBatchStage(event.target.value)}
+                    className="ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]"
+                  >
+                    <option value="">不改</option>
+                    {PURCHASE_STAGES.map((stage) => (
+                      <option key={stage.key} value={stage.key}>
+                        {stage.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-[var(--dim)]">
+                  存放位置
+                  <input
+                    aria-label="批量改存放位置，留空表示不改"
+                    value={batchLocation}
+                    onChange={(event) => setBatchLocation(event.target.value)}
+                    placeholder="不改"
+                    className="ml-1 min-h-11 w-28 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs"
+                  />
+                </label>
+                <label className="text-xs text-[var(--dim)]">
+                  渠道
+                  <input
+                    aria-label="批量改购买渠道，留空表示不改"
+                    list="favorite-batch-channels"
+                    value={batchChannel}
+                    onChange={(event) => setBatchChannel(event.target.value)}
+                    placeholder="不改"
+                    className="ml-1 min-h-11 w-28 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs"
+                  />
+                  <datalist id="favorite-batch-channels">
+                    {PURCHASE_CHANNEL_PRESETS.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="text-xs text-[var(--dim)]">
+                  出售状态
+                  <select
+                    aria-label="批量改出售状态"
+                    value={batchSale}
+                    onChange={(event) => setBatchSale(event.target.value)}
+                    className="ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]"
+                  >
+                    <option value="">不改</option>
+                    <option value="holding">持有</option>
+                    <option value="for_sale">待出</option>
+                    <option value="sold">已出</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void applyBatchUpdate()}
+                  disabled={batchBusy}
+                  className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--accent)] px-3 text-xs font-bold text-[var(--on-accent)] disabled:opacity-60"
+                >
+                  {batchBusy ? "处理中…" : "应用到选中"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSelectedFavorites()}
+                  disabled={batchBusy}
+                  className="min-h-11 rounded-full border border-[var(--marvel)] px-3 text-xs font-bold text-[var(--marvel)] disabled:opacity-60"
+                >
+                  移出选中
+                </button>
+                <button
+                  type="button"
+                  onClick={exportSelectedFavorites}
+                  disabled={batchBusy}
+                  className="min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold disabled:opacity-60"
+                >
+                  导出选中 JSON
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-[var(--dim)]">
+                留空字段不会改；只发送你填写的字段，其他购买记录保持不变。
+              </p>
+            </div>
+          )}
           <div className="mt-3">
             <SectionHeading
               title={
@@ -5819,10 +6339,10 @@ const FavoritesView = memo(function FavoritesView({
               }
               aside={
                 sort === "series" || sort === "alpha"
-                  ? `共 ${favorites.length} 本 · 按出版社分区`
+                  ? `共 ${visibleFavorites.length} 本 · 按出版社分区`
                   : sort === "location"
-                    ? "按存放位置分组"
-                    : "全局排序"
+                    ? `${visibleFavorites.length} 本 · 按存放位置分组`
+                    : `${visibleFavorites.length} 本 · 全局排序`
               }
             />
             <div className="flex flex-col gap-4">
@@ -5836,7 +6356,10 @@ const FavoritesView = memo(function FavoritesView({
                     <div className="flex flex-col gap-4">
                       {zone.groups.map((group) => {
                 const collapsible = group.items.length > 1;
-                const collapsed = collapsible && !expandedSeries.has(group.key);
+                const collapsed =
+                  collapsible &&
+                  !expandedSeries.has(group.key) &&
+                  !filtersActive;
                 const issueNumbers = new Set<number>();
                 for (const item of group.items) {
                   const match = /#\s*(\d+)/.exec(item.title);
@@ -5974,6 +6497,9 @@ const FavoritesView = memo(function FavoritesView({
                           }
                           onOpen={setSelectedId}
                           onRemove={() => clearFavorite.mutate(item)}
+                          selectable={batchMode}
+                          selected={selectedFavIds.has(item.id)}
+                          onSelect={() => toggleSelectedFavorite(item.id)}
                         />
                       ))}
                     </div>
@@ -6004,6 +6530,9 @@ const FavoritesView = memo(function FavoritesView({
                           }
                           onOpen={setSelectedId}
                           onRemove={() => clearFavorite.mutate(item)}
+                          selectable={batchMode}
+                          selected={selectedFavIds.has(item.id)}
+                          onSelect={() => toggleSelectedFavorite(item.id)}
                         />
                       ))}
                     </div>
@@ -6021,6 +6550,9 @@ const FavoritesView = memo(function FavoritesView({
                       }
                       onOpen={setSelectedId}
                       onRemove={() => clearFavorite.mutate(item)}
+                      selectable={batchMode}
+                      selected={selectedFavIds.has(item.id)}
+                      onSelect={() => toggleSelectedFavorite(item.id)}
                     />
                   ))}
                 </div>

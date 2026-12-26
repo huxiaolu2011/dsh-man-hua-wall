@@ -7117,7 +7117,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.15.0"
+                    children: "v1.16.0"
                   }
                 )
               ] }),
@@ -8810,6 +8810,16 @@ var FAVORITE_SORTS = [
   { key: "date", label: "\u6536\u85CF\u65E5\u671F" }
 ];
 var FAVORITE_SORT_STORAGE_KEY = "comic-wall-collection-sort";
+var FAVORITE_STATUS_FILTERS = [
+  { key: "all", label: "\u5168\u90E8" },
+  { key: "ordered", label: "\u5F85\u5230\u8D27" },
+  { key: "in_hand", label: "\u5DF2\u5230\u624B" },
+  { key: "reading", label: "\u5728\u8BFB" },
+  { key: "graded", label: "\u5DF2\u8BC4\u7EA7" },
+  { key: "signed", label: "\u6709\u7B7E\u540D" },
+  { key: "unpaid", label: "\u5F85\u4ED8" },
+  { key: "missing_cover", label: "\u7F3A\u5C01\u9762" }
+];
 var FAVORITE_PUBLISHER_ZONE_ORDER = [
   "DC",
   "Marvel",
@@ -8966,8 +8976,27 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
   item,
   removing,
   onOpen,
-  onRemove
+  onRemove,
+  selectable = false,
+  selected = false,
+  onSelect
 }) {
+  const queryClient2 = useQueryClient();
+  const [quickError, setQuickError] = (0, import_react4.useState)("");
+  const currentStage = item.purchase_record?.stage ?? "ordered";
+  const nextStage = currentStage === "ordered" ? "arrived" : currentStage === "arrived" ? "reading" : currentStage === "reading" ? "read" : null;
+  const quickStage = useMutation({
+    mutationFn: (stage) => api.set_purchase_record({
+      title: item.title,
+      release_date: item.release_date,
+      stage
+    }),
+    onSuccess: async () => {
+      setQuickError("");
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+    },
+    onError: () => setQuickError("\u72B6\u6001\u6CA1\u4FDD\u5B58\u4E0A\uFF0C\u518D\u8BD5\u4E00\u6B21\u3002")
+  });
   const marked = purchasedVariants(item);
   const markedCover = marked.find((variant) => variantCoverSrc(variant) !== null) ?? marked[0] ?? null;
   const coverSrc2 = markedCover ? variantCoverSrc(markedCover) : releaseCoverSrc(item);
@@ -8979,6 +9008,19 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
       "aria-label": `\u5DF2\u6536\u85CF\uFF1A\u300A${item.title}\u300B`,
       className: "rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3",
       children: [
+        selectable && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "mb-2 flex min-h-9 items-center gap-2 text-xs font-bold", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "input",
+            {
+              type: "checkbox",
+              checked: selected,
+              onChange: () => onSelect?.(),
+              "aria-label": `\u6279\u91CF\u9009\u62E9\u300A${item.title}\u300B`,
+              className: "h-4 w-4"
+            }
+          ),
+          selected ? "\u5DF2\u9009\u5165\u6279\u91CF\u64CD\u4F5C" : "\u52FE\u9009\u8FD9\u672C"
+        ] }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex gap-3", children: [
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
@@ -9095,6 +9137,24 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
               ]
             }
           )
+        ] }),
+        nextStage && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-xs text-[var(--dim)]", children: [
+            "\u5F53\u524D\uFF1A",
+            PURCHASE_STAGE_LABEL[currentStage]
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: () => quickStage.mutate(nextStage),
+              disabled: quickStage.isPending,
+              "aria-label": `\u628A\u300A${item.title}\u300B\u6807\u8BB0\u4E3A${PURCHASE_STAGE_LABEL[nextStage]}`,
+              className: "min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60",
+              children: quickStage.isPending ? "\u4FDD\u5B58\u4E2D\u2026" : `\u6807\u8BB0${PURCHASE_STAGE_LABEL[nextStage]}`
+            }
+          ),
+          quickError && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { role: "alert", className: "text-xs font-bold text-[var(--marvel)]", children: quickError })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PurchaseRecordForm, { item })
       ]
@@ -9914,6 +9974,21 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
   const [expandedSeries, setExpandedSeries] = (0, import_react4.useState)(
     () => /* @__PURE__ */ new Set()
   );
+  const [statusFilter, setStatusFilter] = (0, import_react4.useState)("all");
+  const [publisherFilter, setPublisherFilter] = (0, import_react4.useState)("all");
+  const [channelFilter, setChannelFilter] = (0, import_react4.useState)("all");
+  const [batchMode, setBatchMode] = (0, import_react4.useState)(false);
+  const [selectedFavIds, setSelectedFavIds] = (0, import_react4.useState)(
+    () => /* @__PURE__ */ new Set()
+  );
+  const [batchStage, setBatchStage] = (0, import_react4.useState)("");
+  const [batchLocation, setBatchLocation] = (0, import_react4.useState)("");
+  const [batchChannel, setBatchChannel] = (0, import_react4.useState)("");
+  const [batchSale, setBatchSale] = (0, import_react4.useState)("");
+  const [batchBusy, setBatchBusy] = (0, import_react4.useState)(false);
+  const [copyState, setCopyState] = (0, import_react4.useState)(
+    "idle"
+  );
   const [selectedId, setSelectedId] = (0, import_react4.useState)(null);
   const [manualOpen, setManualOpen] = (0, import_react4.useState)(false);
   const [notice, setNotice] = (0, import_react4.useState)("");
@@ -10008,6 +10083,65 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
   });
   const items = data?.items ?? [];
   const favorites = items.filter((item) => purchasedCount(item) > 0);
+  const favoriteChannel = (item) => (item.purchase_record?.channel ?? "").trim();
+  const favoriteChannels = Array.from(
+    /* @__PURE__ */ new Set([
+      ...PURCHASE_CHANNEL_PRESETS,
+      ...favorites.map(favoriteChannel).filter(Boolean)
+    ])
+  );
+  const favoriteChannelCounts = /* @__PURE__ */ new Map();
+  let noChannelCount = 0;
+  for (const item of favorites) {
+    const channel = favoriteChannel(item);
+    if (!channel) noChannelCount += 1;
+    else favoriteChannelCounts.set(channel, (favoriteChannelCounts.get(channel) ?? 0) + 1);
+  }
+  const favoritePublisherChoices = Array.from(
+    new Set(favorites.map(favoritePublisherZone))
+  );
+  const visibleFavorites = favorites.filter((item) => {
+    const rec = item.purchase_record;
+    switch (statusFilter) {
+      case "ordered":
+        if (rec && rec.stage !== "ordered") return false;
+        break;
+      case "in_hand":
+        if (!rec || rec.stage === "ordered") return false;
+        break;
+      case "reading":
+        if (rec?.stage !== "reading") return false;
+        break;
+      case "graded":
+        if (!rec?.grading_company || rec.grade == null) return false;
+        break;
+      case "signed":
+        if (!rec?.signed_by) return false;
+        break;
+      case "unpaid":
+        if ((rec?.unpaid_price ?? 0) <= 0) return false;
+        break;
+      case "missing_cover":
+        if (purchasedVariants(item).some((variant) => variantCoverSrc(variant) !== null)) {
+          return false;
+        }
+        break;
+      default:
+        break;
+    }
+    if (publisherFilter !== "all" && favoritePublisherZone(item) !== publisherFilter) {
+      return false;
+    }
+    if (channelFilter !== "all") {
+      if (channelFilter === "__none__") {
+        if (favoriteChannel(item)) return false;
+      } else if (favoriteChannel(item) !== channelFilter) {
+        return false;
+      }
+    }
+    return true;
+  });
+  const filtersActive = statusFilter !== "all" || publisherFilter !== "all" || channelFilter !== "all";
   const issueNumberOf = (item) => {
     const match = /#\s*(\d+)/.exec(item.title);
     return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
@@ -10016,7 +10150,7 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
     favoriteSortableName(a.title),
     favoriteSortableName(b.title)
   ) || a.id - b.id;
-  const sortedFavorites = [...favorites].sort((a, b) => {
+  const sortedFavorites = [...visibleFavorites].sort((a, b) => {
     if (sort === "series" || sort === "alpha") {
       const aName = favoriteSeriesOf(a).name;
       const bName = favoriteSeriesOf(b).name;
@@ -10101,6 +10235,136 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
       else next.add(key);
       return next;
     });
+  };
+  const orderedFavorites = sort === "series" || sort === "alpha" ? favoritePublisherZones.flatMap(
+    (zone) => zone.groups.flatMap((group) => group.items)
+  ) : sort === "location" ? favoriteLocationGroups.flatMap((group) => group.items) : sortedFavorites;
+  const copyFavoriteList = async () => {
+    const lines = [
+      "\u6F2B\u753B\u63A8\u8350\u5899 \xB7 \u5DF2\u6536\u85CF\u6E05\u5355",
+      ...orderedFavorites.map((item, index) => {
+        const rec = item.purchase_record;
+        const stage = rec?.stage ? PURCHASE_STAGE_LABEL[rec.stage] : "\u672A\u767B\u8BB0\u72B6\u6001";
+        const location = rec?.storage_location?.trim();
+        return `${index + 1}. ${item.title} \u2014 ${stage}${location ? ` \xB7 \u4F4D\u7F6E ${location}` : ""}`;
+      })
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopyState("copied");
+    } catch {
+      setCopyState("failed");
+    }
+    window.setTimeout(() => setCopyState("idle"), 3e3);
+  };
+  const selectedFavoriteItems = favorites.filter(
+    (item) => selectedFavIds.has(item.id)
+  );
+  const toggleSelectedFavorite = (id) => {
+    setSelectedFavIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const selectAllVisibleFavorites = () => setSelectedFavIds(new Set(sortedFavorites.map((item) => item.id)));
+  const applyBatchUpdate = async () => {
+    const payload = {};
+    if (batchStage) payload.stage = batchStage;
+    if (batchLocation.trim()) payload.storage_location = batchLocation.trim();
+    if (batchChannel.trim()) payload.channel = batchChannel.trim();
+    if (batchSale) {
+      payload.sale_status = batchSale;
+    }
+    if (Object.keys(payload).length === 0) {
+      setNotice("\u6279\u91CF\u66F4\u65B0\uFF1A\u5148\u586B\u8981\u6539\u7684\u72B6\u6001\u3001\u4F4D\u7F6E\u3001\u6E20\u9053\u6216\u51FA\u552E\u72B6\u6001\u3002");
+      return;
+    }
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("\u5148\u52FE\u9009\u8981\u6279\u91CF\u66F4\u65B0\u7684\u6536\u85CF\u3002");
+      return;
+    }
+    setBatchBusy(true);
+    let updated = 0;
+    try {
+      for (const item of selectedFavoriteItems) {
+        await api.set_purchase_record({
+          title: item.title,
+          release_date: item.release_date,
+          ...payload
+        });
+        updated += 1;
+      }
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(`\u5DF2\u6279\u91CF\u66F4\u65B0 ${updated} \u672C\u3002`);
+      setSelectedFavIds(/* @__PURE__ */ new Set());
+      setBatchStage("");
+      setBatchLocation("");
+      setBatchChannel("");
+      setBatchSale("");
+    } catch (error2) {
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(
+        `\u6279\u91CF\u66F4\u65B0\u4E2D\u9014\u5931\u8D25\uFF0C\u5DF2\u6210\u529F ${updated} \u672C\uFF1A${String(error2?.message ?? error2)}`
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const removeSelectedFavorites = async () => {
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("\u5148\u52FE\u9009\u8981\u79FB\u51FA\u7684\u6536\u85CF\u3002");
+      return;
+    }
+    if (!window.confirm(
+      `\u79FB\u51FA ${selectedFavoriteItems.length} \u672C\u5DF2\u6536\u85CF\uFF1F\u53EA\u662F\u53D6\u6D88\u201C\u5DF2\u786E\u5B9A\u8D2D\u5165\u201D\uFF0C\u60F3\u9884\u5B9A\u661F\u6807\u4E0D\u53D7\u5F71\u54CD\u3002`
+    )) {
+      return;
+    }
+    setBatchBusy(true);
+    let removed = 0;
+    try {
+      for (const item of selectedFavoriteItems) {
+        for (const variant of purchasedVariants(item)) {
+          await api.set_variant_purchased({
+            title: item.title,
+            release_date: item.release_date,
+            variant_name: variant.name,
+            purchased: false
+          });
+        }
+        removed += 1;
+      }
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(`\u5DF2\u6279\u91CF\u79FB\u51FA ${removed} \u672C\u6536\u85CF\u3002`);
+      setSelectedFavIds(/* @__PURE__ */ new Set());
+      setBatchMode(false);
+    } catch (error2) {
+      await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+      setNotice(
+        `\u6279\u91CF\u79FB\u51FA\u4E2D\u9014\u5931\u8D25\uFF0C\u5DF2\u79FB\u51FA ${removed} \u672C\uFF1A${String(error2?.message ?? error2)}`
+      );
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+  const exportSelectedFavorites = () => {
+    if (selectedFavoriteItems.length === 0) {
+      setNotice("\u5148\u52FE\u9009\u8981\u5BFC\u51FA\u7684\u6536\u85CF\u3002");
+      return;
+    }
+    const blob = new Blob(
+      [JSON.stringify(selectedFavoriteItems, null, 2)],
+      { type: "application/json" }
+    );
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `\u6F2B\u753B\u5899-\u5DF2\u6536\u85CF-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice(`\u5DF2\u5BFC\u51FA\u9009\u4E2D ${selectedFavoriteItems.length} \u672C\u7684 JSON\u3002`);
   };
   const selected = items.find((item) => item.id === selectedId) ?? null;
   const purchaseStageCounts = {
@@ -10270,12 +10534,254 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
           ]
         }
       ),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-wrap items-end gap-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+          "\u72B6\u6001",
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "select",
+            {
+              "aria-label": "\u6309\u5230\u8D27\u9605\u8BFB\u6216\u6536\u85CF\u7279\u5F81\u7B5B\u9009",
+              value: statusFilter,
+              onChange: (event) => setStatusFilter(event.target.value),
+              className: "ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]",
+              children: FAVORITE_STATUS_FILTERS.map((filter) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: filter.key, children: filter.label }, filter.key))
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+          "\u51FA\u7248\u793E",
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "select",
+            {
+              "aria-label": "\u6309\u51FA\u7248\u793E\u7B5B\u9009\u5DF2\u6536\u85CF",
+              value: publisherFilter,
+              onChange: (event) => setPublisherFilter(event.target.value),
+              className: "ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "all", children: "\u5168\u90E8" }),
+                favoritePublisherChoices.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name, children: name }, name))
+              ]
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+          "\u6E20\u9053",
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "select",
+            {
+              "aria-label": "\u6309\u8D2D\u4E70\u6E20\u9053\u7B5B\u9009\u5DF2\u6536\u85CF",
+              value: channelFilter,
+              onChange: (event) => setChannelFilter(event.target.value),
+              className: "ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "all", children: "\u5168\u90E8" }),
+                favoriteChannels.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("option", { value: name, children: [
+                  name,
+                  "\uFF08",
+                  favoriteChannelCounts.get(name) ?? 0,
+                  "\uFF09"
+                ] }, name)),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("option", { value: "__none__", children: [
+                  "\u672A\u586B\uFF08",
+                  noChannelCount,
+                  "\uFF09"
+                ] })
+              ]
+            }
+          )
+        ] }),
+        filtersActive && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setStatusFilter("all");
+              setPublisherFilter("all");
+              setChannelFilter("all");
+            },
+            className: "min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold",
+            children: "\u6E05\u7A7A\u7B5B\u9009"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            "aria-pressed": batchMode,
+            onClick: () => {
+              setBatchMode((value) => !value);
+              setSelectedFavIds(/* @__PURE__ */ new Set());
+            },
+            className: "min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold",
+            children: batchMode ? "\u9000\u51FA\u6279\u91CF" : "\u6279\u91CF\u64CD\u4F5C"
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: () => void copyFavoriteList(),
+            disabled: orderedFavorites.length === 0,
+            className: "min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-50",
+            children: copyState === "copied" ? "\u5DF2\u590D\u5236\u6E05\u5355" : copyState === "failed" ? "\u590D\u5236\u5931\u8D25\uFF0C\u518D\u70B9\u4E00\u6B21" : `\u590D\u5236\u6E05\u5355\uFF08${orderedFavorites.length}\uFF09`
+          }
+        )
+      ] }),
+      filtersActive && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { role: "status", className: "mt-1 text-xs text-[var(--dim)] tabular-nums", children: [
+        "\u7B5B\u9009\u547D\u4E2D ",
+        visibleFavorites.length,
+        " / \u5171 ",
+        favorites.length,
+        " \u672C\uFF1B\u7CFB\u5217\u5206\u7EC4\u5DF2\u81EA\u52A8\u5C55\u5F00\u3002"
+      ] }),
+      visibleFavorites.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 rounded-xl border border-dashed border-[var(--line)] px-3 py-5 text-center text-sm text-[var(--dim)]", children: [
+        "\u6CA1\u6709\u7B26\u5408\u5F53\u524D\u7B5B\u9009\u7684\u6536\u85CF\u3002",
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setStatusFilter("all");
+              setPublisherFilter("all");
+              setChannelFilter("all");
+            },
+            className: "ml-2 min-h-9 rounded-full border border-[var(--ink)] px-3 text-xs font-bold text-[var(--text)]",
+            children: "\u6E05\u7A7A\u7B5B\u9009"
+          }
+        )
+      ] }),
+      batchMode && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 rounded-xl border border-[var(--ink)] bg-[var(--bg)] p-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "text-sm font-black tabular-nums", children: [
+            "\u5DF2\u9009 ",
+            selectedFavoriteItems.length,
+            " \u672C"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "button",
+            {
+              type: "button",
+              onClick: selectAllVisibleFavorites,
+              className: "min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold",
+              children: [
+                "\u5168\u9009\u5F53\u524D ",
+                sortedFavorites.length,
+                " \u672C"
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: () => setSelectedFavIds(/* @__PURE__ */ new Set()),
+              className: "min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold",
+              children: "\u53D6\u6D88\u9009\u62E9"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-wrap items-end gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+            "\u5230\u8D27\u9605\u8BFB",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+              "select",
+              {
+                "aria-label": "\u6279\u91CF\u6539\u5230\u8D27\u9605\u8BFB\u72B6\u6001",
+                value: batchStage,
+                onChange: (event) => setBatchStage(event.target.value),
+                className: "ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]",
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u4E0D\u6539" }),
+                  PURCHASE_STAGES.map((stage) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: stage.key, children: stage.label }, stage.key))
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+            "\u5B58\u653E\u4F4D\u7F6E",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                "aria-label": "\u6279\u91CF\u6539\u5B58\u653E\u4F4D\u7F6E\uFF0C\u7559\u7A7A\u8868\u793A\u4E0D\u6539",
+                value: batchLocation,
+                onChange: (event) => setBatchLocation(event.target.value),
+                placeholder: "\u4E0D\u6539",
+                className: "ml-1 min-h-11 w-28 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+            "\u6E20\u9053",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                "aria-label": "\u6279\u91CF\u6539\u8D2D\u4E70\u6E20\u9053\uFF0C\u7559\u7A7A\u8868\u793A\u4E0D\u6539",
+                list: "favorite-batch-channels",
+                value: batchChannel,
+                onChange: (event) => setBatchChannel(event.target.value),
+                placeholder: "\u4E0D\u6539",
+                className: "ml-1 min-h-11 w-28 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs"
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "favorite-batch-channels", children: PURCHASE_CHANNEL_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs text-[var(--dim)]", children: [
+            "\u51FA\u552E\u72B6\u6001",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+              "select",
+              {
+                "aria-label": "\u6279\u91CF\u6539\u51FA\u552E\u72B6\u6001",
+                value: batchSale,
+                onChange: (event) => setBatchSale(event.target.value),
+                className: "ml-1 min-h-11 rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2 text-xs font-bold text-[var(--text)]",
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u4E0D\u6539" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "holding", children: "\u6301\u6709" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "for_sale", children: "\u5F85\u51FA" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "sold", children: "\u5DF2\u51FA" })
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: () => void applyBatchUpdate(),
+              disabled: batchBusy,
+              className: "min-h-11 rounded-full border border-[var(--ink)] bg-[var(--accent)] px-3 text-xs font-bold text-[var(--on-accent)] disabled:opacity-60",
+              children: batchBusy ? "\u5904\u7406\u4E2D\u2026" : "\u5E94\u7528\u5230\u9009\u4E2D"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: () => void removeSelectedFavorites(),
+              disabled: batchBusy,
+              className: "min-h-11 rounded-full border border-[var(--marvel)] px-3 text-xs font-bold text-[var(--marvel)] disabled:opacity-60",
+              children: "\u79FB\u51FA\u9009\u4E2D"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: exportSelectedFavorites,
+              disabled: batchBusy,
+              className: "min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold disabled:opacity-60",
+              children: "\u5BFC\u51FA\u9009\u4E2D JSON"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-[11px] text-[var(--dim)]", children: "\u7559\u7A7A\u5B57\u6BB5\u4E0D\u4F1A\u6539\uFF1B\u53EA\u53D1\u9001\u4F60\u586B\u5199\u7684\u5B57\u6BB5\uFF0C\u5176\u4ED6\u8D2D\u4E70\u8BB0\u5F55\u4FDD\u6301\u4E0D\u53D8\u3002" })
+      ] }),
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3", children: [
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           SectionHeading,
           {
             title: sort === "series" || sort === "alpha" ? "\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A" : `\u6309${FAVORITE_SORTS.find((entry) => entry.key === sort)?.label ?? ""}`,
-            aside: sort === "series" || sort === "alpha" ? `\u5171 ${favorites.length} \u672C \xB7 \u6309\u51FA\u7248\u793E\u5206\u533A` : sort === "location" ? "\u6309\u5B58\u653E\u4F4D\u7F6E\u5206\u7EC4" : "\u5168\u5C40\u6392\u5E8F"
+            aside: sort === "series" || sort === "alpha" ? `\u5171 ${visibleFavorites.length} \u672C \xB7 \u6309\u51FA\u7248\u793E\u5206\u533A` : sort === "location" ? `${visibleFavorites.length} \u672C \xB7 \u6309\u5B58\u653E\u4F4D\u7F6E\u5206\u7EC4` : `${visibleFavorites.length} \u672C \xB7 \u5168\u5C40\u6392\u5E8F`
           }
         ),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-4", children: sort === "series" || sort === "alpha" ? favoritePublisherZones.map((zone) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": `\u51FA\u7248\u793E\uFF1A${zone.name}`, children: [
@@ -10288,7 +10794,7 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
           ),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-4", children: zone.groups.map((group) => {
             const collapsible = group.items.length > 1;
-            const collapsed = collapsible && !expandedSeries.has(group.key);
+            const collapsed = collapsible && !expandedSeries.has(group.key) && !filtersActive;
             const issueNumbers = /* @__PURE__ */ new Set();
             for (const item of group.items) {
               const match = /#\s*(\d+)/.exec(item.title);
@@ -10404,7 +10910,10 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
                       item,
                       removing: clearFavorite.isPending && clearFavorite.variables?.id === item.id,
                       onOpen: setSelectedId,
-                      onRemove: () => clearFavorite.mutate(item)
+                      onRemove: () => clearFavorite.mutate(item),
+                      selectable: batchMode,
+                      selected: selectedFavIds.has(item.id),
+                      onSelect: () => toggleSelectedFavorite(item.id)
                     },
                     item.id
                   )) })
@@ -10431,7 +10940,10 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
                   item,
                   removing: clearFavorite.isPending && clearFavorite.variables?.id === item.id,
                   onOpen: setSelectedId,
-                  onRemove: () => clearFavorite.mutate(item)
+                  onRemove: () => clearFavorite.mutate(item),
+                  selectable: batchMode,
+                  selected: selectedFavIds.has(item.id),
+                  onSelect: () => toggleSelectedFavorite(item.id)
                 },
                 item.id
               )) })
@@ -10444,7 +10956,10 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
             item,
             removing: clearFavorite.isPending && clearFavorite.variables?.id === item.id,
             onOpen: setSelectedId,
-            onRemove: () => clearFavorite.mutate(item)
+            onRemove: () => clearFavorite.mutate(item),
+            selectable: batchMode,
+            selected: selectedFavIds.has(item.id),
+            onSelect: () => toggleSelectedFavorite(item.id)
           },
           item.id
         )) }) })
