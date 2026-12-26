@@ -1,4 +1,4 @@
-﻿// Drizzle schema for the comic recommendation wall.
+// Drizzle schema for the comic recommendation wall.
 //
 // One row per recommended comic. `date` is the recommendation date
 // (YYYY-MM-DD, a plain calendar date). Covers live either as a bundled
@@ -45,6 +45,11 @@ export const recommendations = sqliteTable("recommendations", {
     .default([]),
   artStyle: text("art_style"),
   artist: text("artist"),
+  // 亮点标签：故事好 / 画得好 / 点子新（可多选）。
+  highlightTags: text("highlight_tags", { mode: "json" })
+    .$type<string[]>()
+    .notNull()
+    .default([]),
   previewItems: text("preview_items", { mode: "json" })
     .$type<PreviewItem[]>()
     .notNull()
@@ -249,7 +254,8 @@ export interface AppreciationDimension {
 export interface AppreciationDimensions {
   // 话题讨论：近 14 天论坛/社媒热度、梗、争议（与 buzz 同窗口）。
   topicBuzz: AppreciationDimension;
-  // 封面画师：人气、粉丝盘、偏好画师加权、其变体二级市场表现。
+  // 封面画师：只看市场热度（人气、粉丝盘、其变体二级市场表现）；
+  // v3 起不用用户偏好加权。
   coverArtist: AppreciationDimension;
   // 画面本身：构图/角色姿态/出圈潜力/名场面复刻，依据封面图与
   // 社媒反馈判断。
@@ -276,12 +282,20 @@ export const releases = sqliteTable("releases", {
   // 那个周日，页面/统计/欠评范围都按这个实际截止日换算，已截止的
   // 不进本周/本月统计。实际截止已过不删书，发售日已过才删。
   focDate: text("foc_date"),
+  // 手动/补数可录的目录元数据：LOCG 编号、版次（如 First Printing）、
+  // 封面状态（covered 已公布有图 / pending 待补 / unpublished 未公布）。
+  locgId: text("locg_id"),
+  edition: text("edition"),
+  coverStatus: text("cover_status"),
   // 讨论度 (buzz)，口径与推荐墙一致：只看近 14 天论坛/社媒讨论，
   // 数量 50 + 互动 30 + 事件 20。由每日补数任务给未来两周发售 /
   // FOC 未到的新刊查并经 add_release 写入；未查留 null 不显示。
   buzzScore: integer("buzz_score"),
   buzzBasis: text("buzz_basis"),
   buzzCheckedAt: text("buzz_checked_at"),
+  // 讨论度口径版本：v3 = 只看市场、不考虑用户偏好。null 或 <3 是旧口径，
+  // 列表隐藏旧分，窗口任务按“旧口径待重查”重新查证覆盖。
+  buzzCriteriaVersion: integer("buzz_criteria_version"),
   // 升值空间预测：0-100 潜力分 + 一句话依据，等级（低/中/高/很高）由
   // 分数派生。多维度评估（appreciation_dimensions，五维各 0-20）写入
   // 时总分由服务端按五维之和落 appreciation_score，保证拆解与总分
@@ -293,6 +307,9 @@ export const releases = sqliteTable("releases", {
   appreciationScore: integer("appreciation_score"),
   appreciationBasis: text("appreciation_basis"),
   appreciationCheckedAt: text("appreciation_checked_at"),
+  // 整本升值口径版本：与讨论度共用 SCORE_CRITERIA_VERSION。旧口径分不展示、
+  // 进快速评估重评队列；单张变体的版本仍存在 variants[].appreciation。
+  appreciationCriteriaVersion: integer("appreciation_criteria_version"),
   appreciationDimensions: text("appreciation_dimensions", { mode: "json" })
     .$type<AppreciationDimensions>(),
   kind: text("kind", { enum: ["单刊", "合订本", "特别篇"] })
@@ -379,7 +396,9 @@ export const variantPurchaseMarks = sqliteTable(
 
 // 已确定购入后的买书记录 / 到货阅读进度：一本刊一行（按书名 key）。
 // 只在已收藏里有 purchased 标记的书上展示；stage 是阅读闭环，
-// 其余是购买台账（日期 / 实付 / 渠道 / 评分 / 短评）。
+// 其余是购买台账（日期 / 实付与币种 / 渠道 / 评分 / 短评）。
+// 评级、签名、品相、存放位置和数量都是可选字段：旧记录默认未评级、
+// 数量 1、币种 USD；收藏快照同步不会碰 purchase_records。
 export const purchaseRecords = sqliteTable("purchase_records", {
   titleKey: text("title_key").primaryKey(),
   title: text("title").notNull(),
@@ -394,6 +413,54 @@ export const purchaseRecords = sqliteTable("purchase_records", {
     .default("ordered"),
   rating: integer("rating"),
   note: text("note"),
+  gradingCompany: text("grading_company", {
+    enum: ["CGC", "CBCS", "PGX"],
+  }),
+  grade: real("grade"),
+  certNumber: text("cert_number"),
+  signedBy: text("signed_by"),
+  signatureAuth: text("signature_auth", {
+    enum: ["SS", "COA", "未认证"],
+  }),
+  conditionGrade: text("condition_grade", {
+    enum: [
+      "NM",
+      "NM-",
+      "VF/NM",
+      "VF",
+      "VF-",
+      "FN/VF",
+      "FN",
+      "FN-",
+      "VG",
+      "GD",
+      "FR",
+      "PR",
+    ],
+  }),
+  storageLocation: text("storage_location"),
+  // 收藏进阶：待付金额（按 purchase currency 的 cents）、预计到货日、
+  // 出售状态与成交价（另记成交币种）、卖家备注。
+  unpaidPriceCents: integer("unpaid_price_cents"),
+  expectedArrivalDate: text("expected_arrival_date"),
+  saleStatus: text("sale_status", {
+    enum: ["holding", "for_sale", "sold"],
+  })
+    .notNull()
+    .default("holding"),
+  soldPriceCents: integer("sold_price_cents"),
+  soldCurrency: text("sold_currency", {
+    enum: ["USD", "CNY", "HKD", "JPY", "EUR"],
+  })
+    .notNull()
+    .default("USD"),
+  seller: text("seller"),
+  quantity: integer("quantity").notNull().default(1),
+  currency: text("currency", {
+    enum: ["USD", "CNY", "HKD", "JPY", "EUR"],
+  })
+    .notNull()
+    .default("USD"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

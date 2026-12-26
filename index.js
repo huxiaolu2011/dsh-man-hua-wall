@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 漫画推荐墙 — DSH Host half.
  *
  * - Mounts a tiny JSON API + owned cover files under /manhua on DSH's own
@@ -150,6 +150,144 @@ function cleanupFinishedTaskFiles(dataDir, actionName) {
   return removed;
 }
 
+// 插件托管的三条 AI 调度。底层仍用 DSH 的 Host ctx.schedule（到点 new 一个
+// DSH 会话），但注册、更新、卸载清理由插件负责，不再要求手工建 DSH 任务。
+// 标题沿用原三条 DSH 原生任务的标题，方便接管旧任务且不产生重复。
+const MANAGED_AI_SCHEDULES = [
+  {
+    title: "漫画推荐墙每日推荐（DC、Marvel 各一本）",
+    timing: {
+      kind: "rrule",
+      rrule:
+        "DTSTART;TZID=Asia/Shanghai:20261222T082200\nRRULE:FREQ=DAILY",
+    },
+    prompt:
+      "【漫画推荐墙 · 每日推荐】请执行今天这一期。当前工作目录已设为插件根目录；先读 docs/daily-recommendation-runbook.md 并照做。若 docs/daily-pick-draft-<今天>.md 存在，先核实它。规则：只选已发售的完整故事、不重复已推、DC/Marvel 各一本、按当天种子与角色偏好加权随机（角色偏好不是硬条件），真实封面/内页与来源。只写回今天这两本并给用户一条简短中文推送，不要接新任务、不改代码或配置。",
+  },
+  {
+    title: "漫画推荐墙每日窗口（讨论度 / 升值）",
+    timing: {
+      kind: "rrule",
+      rrule:
+        "DTSTART;TZID=Asia/Shanghai:20261222T091500\nRRULE:FREQ=DAILY",
+    },
+    prompt:
+      "【漫画推荐墙 · 每日窗口 / 讨论度 / 升值】请执行今天的窗口刷新。当前工作目录已设为插件根目录；先读 docs/daily-calendar-research-runbook.md 并照做。调 manhua_wall_action 的 refresh_calendar（args.source=\"daily\"），按它派出的 pending_tasks 清单逐个做完（窗口书核对/讨论度、升值快速通道、到期小项），按各 prompt 收尾并给一两行简短结果。不要全库重查，不写推荐墙，不改代码或配置。",
+  },
+  {
+    title: "漫画推荐墙每周选书周报",
+    timing: {
+      kind: "rrule",
+      rrule:
+        "DTSTART;TZID=Asia/Shanghai:20261224T143200\nRRULE:FREQ=WEEKLY;BYDAY=TH",
+    },
+    prompt:
+      "【漫画推荐墙 · 每周选书周报】当前工作目录已设为插件根目录；请先读 docs/weekly-report-runbook.md 并照做：运行 node scripts/weekly-report-candidates.mjs，只从本周日实际截止且还没截止的候选中按讨论度 + 升值潜力 + 偏好最多选 3 本（给理由、截止日、建议变体、仅供参考）。如果本周日无截止批就回答「本周无」，绝不拿下一周顶。不要额外联网、不要写库；回复用简短中文周报。",
+  },
+];
+
+function managedAiScheduleTarget(packageRoot) {
+  return {
+    // new_once：首次触发新建一个 DSH 会话，以后复用同一个会话。
+    // 少重建上下文/系统提示；上下文过长时由 DSH 自己的压缩处理。
+    kind: "new_once",
+    create: { cwd: packageRoot, agentPreset: "standard" },
+  };
+}
+
+const AI_SCHEDULE_OPT_IN_FILE = "ai-schedules-optin.json";
+
+function readAiScheduleOptIn(dataDir) {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(dataDir, AI_SCHEDULE_OPT_IN_FILE), "utf8"),
+    );
+    return raw?.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+function writeAiScheduleOptIn(dataDir, enabled) {
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dataDir, AI_SCHEDULE_OPT_IN_FILE),
+      JSON.stringify({ enabled, updatedAt: new Date().toISOString() }, null, 2),
+    );
+  } catch (error) {
+    console.error("[man-hua schedule] 保存 opt-in 状态失败:", error);
+  }
+}
+
+/** 插件加载时：接管旧同名任务并更新，没有则创建；新装默认暂停，不自动花 token。 */
+async function ensureManagedAiSchedules(schedule, log, packageRoot, optIn) {
+  const all = await schedule.list({ limit: 500 });
+  const items = all?.items ?? [];
+  for (const def of MANAGED_AI_SCHEDULES) {
+    const matches = items.filter((task) => task.title === def.title);
+    if (matches.length > 0) {
+      const [primary, ...extras] = matches;
+      await schedule.edit({
+        id: primary.id,
+        action: "update",
+        patch: {
+          title: def.title,
+          prompt: def.prompt,
+          timing: def.timing,
+          target: managedAiScheduleTarget(packageRoot),
+          // 已有 active/paused 状态默认保留（尊重用户在 DSH 任务页的操作）。
+          ...(optIn ? { active: true } : {}),
+        },
+      });
+      for (const extra of extras) {
+        await schedule.edit({ id: extra.id, action: "delete" });
+      }
+      log(`插件接管 AI 调度：${def.title} (${primary.id})`);
+    } else {
+      const created = await schedule.create({
+        title: def.title,
+        prompt: def.prompt,
+        timing: def.timing,
+        target: managedAiScheduleTarget(packageRoot),
+      });
+      let createdId = created?.id ?? created?.task?.id;
+      if (!createdId) {
+        const after = await schedule.list({ limit: 500 });
+        createdId = (after?.items ?? []).find(
+          (task) => task.title === def.title,
+        )?.id;
+      }
+      if (createdId && !optIn) {
+        await schedule.edit({
+          id: createdId,
+          action: "update",
+          patch: { active: false },
+        });
+      }
+      log(`插件创建 AI 调度：${def.title} (${createdId ?? "id unknown"}${optIn ? "" : "，默认暂停"}）`);
+    }
+  }
+}
+
+/** 插件卸载/停用时：删掉插件托管的 AI 调度，避免离开插件还在跑。 */
+async function removeManagedAiSchedules(schedule, log, dataDir) {
+  const all = await schedule.list({ limit: 500 });
+  const titles = new Set(MANAGED_AI_SCHEDULES.map((def) => def.title));
+  const managed = (all?.items ?? []).filter((task) => titles.has(task.title));
+  if (managed.length > 0) {
+    // 停用时记住用户是否把这三种任务都开着，重启用时恢复这个选择。
+    writeAiScheduleOptIn(
+      dataDir,
+      managed.every((task) => task.status === "active"),
+    );
+  }
+  for (const task of managed) {
+    await schedule.edit({ id: task.id, action: "delete" });
+    log(`插件停用：移除 AI 调度 ${task.title} (${task.id})`);
+  }
+}
+
 export function apply(ctx) {
   const dataDir = resolveDataDir();
   const runtimePromise = createRuntime({ packageRoot: PACKAGE_ROOT, dataDir });
@@ -179,6 +317,29 @@ export function apply(ctx) {
     void runtimePromise.then((rt) => rt.close()).catch(() => {});
   });
 
+  // 三条 AI 调度跟随插件生命周期：用 DSH 的 Host ctx.schedule 注册/激活，
+  // 卸载时删除。调度动作本身不调用模型；只会在到点新建会话时消耗 token。
+  ctx.inject(["schedule"], (inner) => {
+    const synced = ensureManagedAiSchedules(
+      inner.schedule,
+      (...a) => console.log("[man-hua schedule]", ...a),
+      PACKAGE_ROOT,
+      readAiScheduleOptIn(dataDir),
+    ).catch(
+      (error) => console.error("[man-hua schedule] 注册/更新 AI 调度失败:", error),
+    );
+    inner.effect(() => async () => {
+      await synced;
+      await removeManagedAiSchedules(
+        inner.schedule,
+        (...a) => console.log("[man-hua schedule]", ...a),
+        dataDir,
+      ).catch(
+        (error) => console.error("[man-hua schedule] 清理 AI 调度失败:", error),
+      );
+    });
+  });
+
   ctx.inject(["webServer"], (inner) => {
     inner.effect(() => inner.webServer.register({
       kind: "prefix",
@@ -201,7 +362,7 @@ export function apply(ctx) {
             return sendJson(res, 200, {
               ok: true,
               name,
-              version: "1.0.0",
+              version: "1.10.0",
               actions: Object.keys(rt.actions).length,
               dataDir: rt.paths.dataDir,
               dbFile: rt.paths.dbFile,

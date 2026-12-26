@@ -378,11 +378,11 @@ export function startManhuaScheduler(
         ...state,
         running: [...running],
         now: new Date().toISOString(),
-        note: "Host jobs run while DSH Desktop is open. Cover debt uses Asia/Shanghai 08:55; Midtown uses America/New_York 00:05 with stale-page retries at 00:35 / 01:05 (DST-aware). Missed day catches up once on the next launch. The daily recommendation 08:22 runs in DSH native automation (new session each day), not in this host timer.",
+        note: "Host scripts run while DSH Desktop is open. Cover debt uses Asia/Shanghai 08:55; Midtown uses America/New_York 00:05 with stale-page retries at 00:35 / 01:05 (DST-aware). The three AI tasks are registered and kept active by the plugin through DSH ctx.schedule (new DSH session per run); the scheduler itself makes no model calls.",
         future_jobs: [
-          "每日推荐 08:22（DSH 原生调度，每日新会话；不在 Host 定时器内）",
-          "每日窗口 / 讨论度 / 升值 09:15（DSH 原生调度，每日新会话；不在 Host 定时器内）",
-          "周四选书周报 14:32（DSH 原生调度，每周四新会话；不在 Host 定时器内）",
+          "每日推荐 08:22（插件托管，通过 DSH ctx.schedule；每日新会话）",
+          "每日窗口 / 讨论度 / 升值 09:15（插件托管，通过 DSH ctx.schedule；每日新会话）",
+          "周四选书周报 14:32（插件托管，通过 DSH ctx.schedule；每周四新会话）",
         ],
       };
     },

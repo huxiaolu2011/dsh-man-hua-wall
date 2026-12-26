@@ -35,6 +35,8 @@
   --ink: #171922;
   --shadow: #171922;
   --border: #d8dce6;
+  --control-border: #8a90a3;
+  --overlay: rgba(23, 25, 34, 0.45);
   --accent: #171922;
   --on-accent: #ffffff;
   --radius: 12px;
@@ -109,6 +111,8 @@
     --ink: #4a4f66;
     --shadow: rgba(0, 0, 0, 0.55);
     --border: #2c2f3d;
+    --control-border: #6f7890;
+    --overlay: rgba(0, 0, 0, 0.62);
     --accent: #f2f0e9;
     --on-accent: #12131a;
     --dc: #4d9bff;

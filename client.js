@@ -36,13 +36,13 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var plugin_exports = {};
 __export(plugin_exports, {
   ManHuaWall: () => ManHuaWall,
-  PANEL: () => PANEL,
+  PANEL: () => PANEL2,
   WallIcon: () => WallIcon,
   apply: () => apply,
   inject: () => inject
 });
 module.exports = __toCommonJS(plugin_exports);
-var import_react4 = require("react");
+var import_react5 = require("react");
 
 // node_modules/@tanstack/react-query/build/modern/IsRestoringProvider.js
 var React = __toESM(require("react"), 1);
@@ -3773,7 +3773,7 @@ function useMutation(options, queryClient2) {
 }
 
 // client/src/App.tsx
-var import_react3 = require("react");
+var import_react4 = require("react");
 
 // client/src/shim.tsx
 var import_jsx_runtime3 = require("react/jsx-runtime");
@@ -3808,6 +3808,8 @@ var LIGHT = {
   "--ink": "#171922",
   "--shadow": "#171922",
   "--border": "#d8dce6",
+  "--control-border": "#8a90a3",
+  "--overlay": "rgba(23, 25, 34, 0.45)",
   "--accent": "#171922",
   "--on-accent": "#ffffff",
   "--dc": "#1f6fd6",
@@ -3850,6 +3852,8 @@ var DARK = {
   "--ink": "#4a4f66",
   "--shadow": "rgba(0, 0, 0, 0.55)",
   "--border": "#2c2f3d",
+  "--control-border": "#6f7890",
+  "--overlay": "rgba(0, 0, 0, 0.62)",
   "--accent": "#f2f0e9",
   "--on-accent": "#12131a",
   "--dc": "#4d9bff",
@@ -3946,6 +3950,664 @@ function useMhwTheme() {
   return { mode, resolved, cycle, setMode: setThemeMode };
 }
 
+// client/src/shareCard.tsx
+var import_react2 = require("react");
+var import_jsx_runtime4 = require("react/jsx-runtime");
+var W = 1080;
+var INK = "#211f1b";
+var PAPER = "#f2efe8";
+var PANEL = "#fffdf8";
+var DIM = "#5f5a50";
+var POP = "#f2c94c";
+var FONT = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif';
+function setFont(ctx, weight, size) {
+  ctx.font = `${weight} ${size}px ${FONT}`;
+}
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  for (const paragraph of text.split(/\n+/)) {
+    const clean = paragraph.replace(/\s+/g, " ").trim();
+    if (!clean) continue;
+    let line = "";
+    for (const char of clean) {
+      if (line && ctx.measureText(line + char).width > maxWidth) {
+        const spaceAt = line.lastIndexOf(" ");
+        if (spaceAt > line.length * 0.45) {
+          lines.push(line.slice(0, spaceAt).trimEnd());
+          line = line.slice(spaceAt + 1) + (char === " " ? "" : char);
+        } else {
+          lines.push(line.trimEnd());
+          line = char === " " ? "" : char;
+        }
+      } else {
+        line += char;
+      }
+    }
+    if (line.trim()) lines.push(line.trimEnd());
+  }
+  return lines.length > 0 ? lines : [""];
+}
+function fitText(ctx, text, maxWidth, weight, sizes, targetLines, lineHeightRatio = 1.3) {
+  let fitted = null;
+  for (const size of sizes) {
+    setFont(ctx, weight, size);
+    const lines = wrapText(ctx, text, maxWidth);
+    const lineHeight = Math.round(size * lineHeightRatio);
+    fitted = { size, lines, lineHeight, height: lines.length * lineHeight };
+    if (lines.length <= targetLines) break;
+  }
+  return fitted;
+}
+function drawFitted(ctx, fitted, weight, x, top, color) {
+  setFont(ctx, weight, fitted.size);
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+  fitted.lines.forEach((line, i) => {
+    ctx.fillText(line, x, top + fitted.lineHeight * i + fitted.lineHeight / 2);
+  });
+  return top + fitted.height;
+}
+function fitInline(ctx, text, maxWidth, weight, sizes) {
+  return fitText(ctx, text, maxWidth, weight, sizes, 1, 1.25);
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+async function loadCover(src) {
+  if (!src) return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+function drawCover(ctx, cover, x, y, w, h, fallbackTitle, fallbackColor, fallbackNote) {
+  ctx.fillStyle = "rgba(53,49,41,0.30)";
+  ctx.fillRect(x + 10, y + 10, w, h);
+  if (cover) {
+    const scale = Math.max(w / cover.width, h / cover.height);
+    const dw = cover.width * scale;
+    const dh = cover.height * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.drawImage(cover, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = fallbackColor;
+    ctx.fillRect(x, y, w, h);
+    const fitted = fitText(
+      ctx,
+      fallbackTitle,
+      w - 40,
+      900,
+      [44, 38, 32, 28, 24, 20],
+      Math.max(2, Math.floor((h - 90) / 36))
+    );
+    drawFitted(ctx, fitted, 900, x + 20, y + 24, "#ffffff");
+    setFont(ctx, 700, Math.min(30, Math.max(20, w / 10)));
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fallbackNote, x + 20, y + h - 36);
+  }
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = INK;
+  ctx.strokeRect(x, y, w, h);
+}
+function drawHeader(ctx, badge, badgeColor) {
+  const wall = "\u6F2B\u753B\u63A8\u8350\u5899";
+  setFont(ctx, 900, 36);
+  const wallW = ctx.measureText(wall).width;
+  const badgeFit = fitInline(
+    ctx,
+    badge,
+    W - 128 - wallW - 24 - 44,
+    900,
+    [34, 30, 26, 22, 19]
+  );
+  setFont(ctx, 900, badgeFit.size);
+  const badgeTextW = Math.max(
+    ...badgeFit.lines.map((line) => ctx.measureText(line).width)
+  );
+  const badgeW = badgeTextW + 44;
+  const badgeH = Math.max(58, badgeFit.height + 18);
+  ctx.fillStyle = badgeColor;
+  roundRect(ctx, 64, 60, badgeW, badgeH, 12);
+  ctx.fill();
+  drawFitted(
+    ctx,
+    badgeFit,
+    900,
+    86,
+    60 + (badgeH - badgeFit.height) / 2,
+    "#ffffff"
+  );
+  ctx.fillStyle = INK;
+  setFont(ctx, 900, 36);
+  ctx.textBaseline = "middle";
+  ctx.fillText(wall, W - 64 - wallW, 60 + badgeH / 2);
+  const lineY = 60 + badgeH + 22;
+  ctx.fillStyle = POP;
+  ctx.fillRect(64, lineY, W - 128, 8);
+  return lineY + 8;
+}
+function drawFrame(ctx, height) {
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, height);
+  ctx.fillStyle = "rgba(53,49,41,0.10)";
+  for (let y = 36; y < Math.min(560, height - 20); y += 34) {
+    for (let x = 36 + y / 34 % 2 * 17; x < W - 20; x += 34) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = "rgba(53,49,41,0.25)";
+  ctx.fillRect(40, 40, W - 56, height - 56);
+  ctx.fillStyle = PANEL;
+  ctx.fillRect(24, 24, W - 48, height - 48);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = INK;
+  ctx.strokeRect(24, 24, W - 48, height - 48);
+}
+function todayText() {
+  const today = /* @__PURE__ */ new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+function footerLayout(ctx, note) {
+  const date = todayText();
+  setFont(ctx, 700, 28);
+  const dateW = ctx.measureText(date).width;
+  const fitted = fitText(
+    ctx,
+    note,
+    W - 128 - dateW - 32,
+    700,
+    [28, 25, 22],
+    2
+  );
+  return { date, fitted, height: Math.max(36, fitted.height) };
+}
+function drawFooter(ctx, note, top) {
+  const { date, fitted, height } = footerLayout(ctx, note);
+  ctx.fillStyle = DIM;
+  setFont(ctx, 700, 28);
+  ctx.textBaseline = "middle";
+  ctx.fillText(date, 64, top + height / 2);
+  setFont(ctx, 700, fitted.size);
+  fitted.lines.forEach((line, i) => {
+    const lineW = ctx.measureText(line).width;
+    ctx.fillText(
+      line,
+      W - 64 - lineW,
+      top + fitted.lineHeight * i + fitted.lineHeight / 2
+    );
+  });
+  return top + height;
+}
+function measureCtx() {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas \u4E0D\u53EF\u7528");
+  return ctx;
+}
+function canvasBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("\u751F\u6210\u56FE\u7247\u5931\u8D25"));
+    }, "image/png");
+  });
+}
+async function renderShareCard(data) {
+  const measure = measureCtx();
+  const coverX = 64;
+  const coverW = 408;
+  const coverH = Math.round(coverW * 738 / 480);
+  const colX = 516;
+  const colW = W - 64 - colX;
+  const titleFit = fitText(measure, data.title, colW, 900, [58, 52, 46, 40, 36, 32], 3);
+  const subtitleFit = data.subtitle ? fitText(measure, data.subtitle, colW, 600, [32, 28, 25], 2) : null;
+  const metaFits = data.meta.filter((line) => line.trim()).map((line) => fitText(measure, line, colW, 700, [32, 29, 26], 2));
+  const scoreLayouts = data.scores.map((score) => {
+    const value = score.score === null ? "\u5F85\u8BC4" : `${score.score}${score.labelText ? ` \xB7 ${score.labelText}` : ""}`;
+    const valueFit = fitText(
+      measure,
+      value,
+      colW - 168,
+      900,
+      [52, 46, 40, 35, 31, 27],
+      2,
+      1.15
+    );
+    return { score, valueFit, height: Math.max(56, valueFit.height + 8) + 46 };
+  });
+  const rightHeight = titleFit.height + (subtitleFit ? subtitleFit.height + 8 : 0) + 18 + metaFits.reduce((sum, fit) => sum + fit.height + 10, 0) + (metaFits.length > 0 ? 14 : 0) + scoreLayouts.reduce((sum, layout) => sum + layout.height + 14, 0);
+  const reasonFit = fitText(
+    measure,
+    data.reason,
+    W - 200,
+    600,
+    [37, 34, 31, 28],
+    8,
+    1.42
+  );
+  const reasonLabelFit = fitText(
+    measure,
+    data.reasonLabel,
+    W - 200,
+    900,
+    [33, 30, 27],
+    1
+  );
+  const footerNote = "\u5206\u6570\u4E3A\u5E02\u573A\u8BA8\u8BBA/\u6F5C\u529B\u8BC4\u4F30\uFF0C\u4E0D\u6784\u6210\u8D2D\u4E70\u5EFA\u8BAE";
+  const footer = footerLayout(measure, footerNote);
+  const headerBottom = 148;
+  const contentTop = headerBottom + 36;
+  const mainHeight = Math.max(coverH, rightHeight);
+  const reasonBoxY = contentTop + mainHeight + 44;
+  const reasonBoxH = 30 + reasonLabelFit.height + 14 + reasonFit.height + 34;
+  const needed = reasonBoxY + reasonBoxH + 34 + footer.height + 52;
+  const height = Math.max(1350, needed);
+  const extra = height - needed;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas \u4E0D\u53EF\u7528");
+  drawFrame(ctx, height);
+  const drawnHeaderBottom = drawHeader(ctx, data.badge, data.badgeColor);
+  const top = Math.max(contentTop, drawnHeaderBottom + 36);
+  const cover = await loadCover(data.coverSrc);
+  drawCover(
+    ctx,
+    cover,
+    coverX,
+    top,
+    coverW,
+    coverH,
+    data.title,
+    data.badgeColor,
+    "\u5C01\u9762\u5F85\u8865"
+  );
+  let y = top + 6;
+  y = drawFitted(ctx, titleFit, 900, colX, y, INK);
+  if (subtitleFit) {
+    y += 8;
+    y = drawFitted(ctx, subtitleFit, 600, colX, y, DIM);
+  }
+  y += 18;
+  for (const fit of metaFits) {
+    y = drawFitted(ctx, fit, 700, colX, y, INK) + 10;
+  }
+  if (metaFits.length > 0) y += 14;
+  for (const { score, valueFit } of scoreLayouts) {
+    ctx.fillStyle = DIM;
+    setFont(ctx, 800, 28);
+    ctx.textBaseline = "middle";
+    ctx.fillText(score.label, colX, y + 28);
+    drawFitted(ctx, valueFit, 900, colX + 168, y, score.color);
+    const barY = y + Math.max(56, valueFit.height + 8) + 6;
+    ctx.fillStyle = "#e4dfd2";
+    roundRect(ctx, colX, barY, colW, 22, 11);
+    ctx.fill();
+    if (score.score !== null) {
+      ctx.fillStyle = score.color;
+      roundRect(
+        ctx,
+        colX,
+        barY,
+        Math.max(22, colW * Math.min(100, Math.max(0, score.score)) / 100),
+        22,
+        11
+      );
+      ctx.fill();
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#b7ae9b";
+    roundRect(ctx, colX, barY, colW, 22, 11);
+    ctx.stroke();
+    y = barY + 22 + 14;
+  }
+  const boxY = top + mainHeight + 44;
+  const boxH = reasonBoxH + extra;
+  ctx.fillStyle = "#f7f4ed";
+  roundRect(ctx, 64, boxY, W - 128, boxH, 20);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  roundRect(ctx, 64, boxY, W - 128, boxH, 20);
+  ctx.stroke();
+  let boxTextY = drawFitted(
+    ctx,
+    reasonLabelFit,
+    900,
+    100,
+    boxY + 30,
+    data.badgeColor
+  );
+  boxTextY += 14;
+  drawFitted(ctx, reasonFit, 600, 100, boxTextY, INK);
+  drawFooter(ctx, footerNote, boxY + boxH + 34);
+  return canvasBlob(canvas);
+}
+async function renderShareListCard(data) {
+  const measure = measureCtx();
+  const innerW = W - 128;
+  const titleFit = fitText(measure, data.title, innerW, 900, [60, 54, 48, 42, 37], 2);
+  const subtitleFit = fitText(measure, data.subtitle, innerW, 700, [34, 31, 28], 2);
+  const count = data.items.length;
+  const cols = count <= 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : count <= 16 ? 4 : 5;
+  const gap = 18;
+  const coverW = Math.min(
+    470,
+    Math.floor((innerW - gap * (cols - 1)) / cols)
+  );
+  const coverH = Math.round(coverW * 738 / 480);
+  const collageX = 64 + Math.floor((innerW - (cols * coverW + (cols - 1) * gap)) / 2);
+  const rows = Math.ceil(count / cols);
+  const collageH = rows * coverH + (rows - 1) * gap;
+  const itemFits = data.items.map((item, index) => {
+    const text = `${index + 1}. ${item.title} \u2014 ${item.variantName}${item.artist ? `\uFF08${item.artist}\uFF09` : ""} \xB7 ${item.priceText}`;
+    return fitText(measure, text, innerW, 700, [34, 31, 28, 26], 2, 1.35);
+  });
+  const listH = itemFits.reduce((sum, fit) => sum + fit.height + 16, 0);
+  const totalFit = fitText(measure, data.totalText, innerW - 72, 900, [46, 42, 38, 34], 2);
+  const totalNoteFit = data.totalNote ? fitText(measure, data.totalNote, innerW - 72, 700, [30, 27, 24], 2) : null;
+  const totalBoxH = 28 + totalFit.height + (totalNoteFit ? totalNoteFit.height + 8 : 0) + 28;
+  const footerNote = "\u4EF7\u683C\u4E3A\u5B9A\u4EF7\uFF0C\u5B9E\u9645\u4EE5\u5E97\u91CC\u786E\u8BA4\u4E3A\u51C6";
+  const footer = footerLayout(measure, footerNote);
+  const headerBottom = 148;
+  const titleTop = headerBottom + 34;
+  const collageTop = titleTop + titleFit.height + 10 + subtitleFit.height + 34;
+  const listTop = collageTop + collageH + 40;
+  const totalTop = listTop + listH + 22;
+  const height = Math.max(
+    1200,
+    totalTop + totalBoxH + 34 + footer.height + 52
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas \u4E0D\u53EF\u7528");
+  drawFrame(ctx, height);
+  drawHeader(ctx, data.badge, "#9a4b08");
+  let y = drawFitted(ctx, titleFit, 900, 64, titleTop, INK);
+  y += 10;
+  drawFitted(ctx, subtitleFit, 700, 64, y, DIM);
+  const covers = await Promise.all(
+    data.items.map((item) => loadCover(item.coverSrc))
+  );
+  data.items.forEach((item, index) => {
+    const col = index % cols;
+    const row = Math.floor(index / cols);
+    drawCover(
+      ctx,
+      covers[index] ?? null,
+      collageX + col * (coverW + gap),
+      collageTop + row * (coverH + gap),
+      coverW,
+      coverH,
+      item.title,
+      item.badgeColor,
+      "\u5C01\u9762\u5F85\u8865"
+    );
+  });
+  y = listTop;
+  itemFits.forEach((fit) => {
+    y = drawFitted(ctx, fit, 700, 64, y, INK) + 16;
+  });
+  ctx.fillStyle = "#f7ead2";
+  roundRect(ctx, 64, totalTop, innerW, totalBoxH, 20);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = INK;
+  roundRect(ctx, 64, totalTop, innerW, totalBoxH, 20);
+  ctx.stroke();
+  let totalY = drawFitted(ctx, totalFit, 900, 100, totalTop + 28, "#7c3d06");
+  if (totalNoteFit) {
+    totalY += 8;
+    drawFitted(ctx, totalNoteFit, 700, 100, totalY, "#7c3d06");
+  }
+  drawFooter(ctx, footerNote, totalTop + totalBoxH + 34);
+  return canvasBlob(canvas);
+}
+function ShareImageButton({
+  label,
+  ariaLabel,
+  dialogLabel,
+  imageAlt,
+  fileName,
+  shareTitle,
+  generate,
+  primary = false
+}) {
+  const [previewUrl, setPreviewUrl] = (0, import_react2.useState)(null);
+  const [busy, setBusy] = (0, import_react2.useState)(false);
+  const [status, setStatus] = (0, import_react2.useState)("");
+  const blobRef = (0, import_react2.useRef)(null);
+  const dialogRef = (0, import_react2.useRef)(null);
+  (0, import_react2.useEffect)(
+    () => () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    },
+    [previewUrl]
+  );
+  (0, import_react2.useEffect)(() => {
+    if (!previewUrl) return;
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      setPreviewUrl(null);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [previewUrl]);
+  const runGenerate = async () => {
+    setBusy(true);
+    setStatus("");
+    try {
+      const blob = await generate();
+      blobRef.current = blob;
+      setPreviewUrl(URL.createObjectURL(blob));
+    } catch {
+      setStatus("\u751F\u6210\u5931\u8D25\uFF0C\u518D\u70B9\u4E00\u6B21\u8BD5\u8BD5\u3002");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const download = () => {
+    if (!previewUrl) return;
+    const a = document.createElement("a");
+    a.href = previewUrl;
+    a.download = fileName;
+    a.click();
+    setStatus("\u5DF2\u4E0B\u8F7D\uFF0C\u53BB\u76F8\u518C/\u4E0B\u8F7D\u91CC\u53D1\u7FA4\u3002");
+  };
+  const copyImage = async () => {
+    const blob = blobRef.current;
+    if (!blob) return;
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ "image/png": blob })
+      ]);
+      setStatus("\u56FE\u7247\u5DF2\u590D\u5236\uFF0C\u7C98\u8D34\u5230\u7FA4\u91CC\u5C31\u884C\u3002");
+    } catch {
+      setStatus("\u8FD9\u4E2A\u73AF\u5883\u590D\u5236\u4E0D\u4E86\u56FE\u7247\uFF0C\u7528\u4E0B\u8F7D\u6216\u957F\u6309\u56FE\u7247\u4FDD\u5B58\u3002");
+    }
+  };
+  const share = async () => {
+    const blob = blobRef.current;
+    if (!blob) return;
+    const file = new File([blob], fileName, { type: "image/png" });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: shareTitle });
+        setStatus("");
+      } else {
+        setStatus("\u8FD9\u4E2A\u73AF\u5883\u4E0D\u652F\u6301\u7CFB\u7EDF\u5206\u4EAB\uFF0C\u7528\u4E0B\u8F7D\u6216\u590D\u5236\u56FE\u7247\u3002");
+      }
+    } catch {
+    }
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "button",
+      {
+        type: "button",
+        disabled: busy,
+        onClick: () => void runGenerate(),
+        "aria-label": ariaLabel,
+        className: primary ? "flex min-h-11 items-center gap-1.5 rounded-lg border-[1.5px] border-[var(--ink)] px-4 text-sm font-black whitespace-nowrap text-white shadow-[2px_2px_0_0_var(--shadow)] disabled:opacity-50" : "flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-4 text-sm font-bold whitespace-nowrap disabled:opacity-50",
+        style: primary ? { backgroundColor: "var(--preorder-badge)" } : void 0,
+        children: busy ? "\u751F\u6210\u4E2D" : label
+      }
+    ),
+    status && !previewUrl && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { role: "status", className: "text-sm font-bold", children: status }),
+    previewUrl && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      "div",
+      {
+        className: "fixed inset-0 z-[70] flex items-center justify-center bg-[var(--overlay)] p-4",
+        onClick: () => setPreviewUrl(null),
+        children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          "div",
+          {
+            ref: dialogRef,
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": dialogLabel,
+            tabIndex: -1,
+            onKeyDown: (event) => {
+              if (event.key !== "Tab") return;
+              const focusable = event.currentTarget.querySelectorAll(
+                "button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+              );
+              if (focusable.length === 0) return;
+              const first = focusable[0];
+              const last = focusable[focusable.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+              }
+            },
+            className: "max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-2xl border-[1.5px] border-[var(--line)] bg-[var(--surface)] p-4 text-[var(--text)]",
+            onClick: (event) => event.stopPropagation(),
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "img",
+                {
+                  src: previewUrl,
+                  alt: imageAlt,
+                  className: "mx-auto max-h-[66dvh] w-auto max-w-full rounded-xl border-[1.5px] border-[var(--ink)] object-contain"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "mt-3 flex flex-wrap gap-2", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: download,
+                    "aria-label": "\u4E0B\u8F7D\u5206\u4EAB\u56FE\u7247",
+                    className: "min-h-11 flex-1 rounded-lg border-[1.5px] border-[var(--ink)] px-3 text-sm font-black whitespace-nowrap text-white shadow-[2px_2px_0_0_var(--shadow)]",
+                    style: { backgroundColor: "var(--preorder-badge)" },
+                    children: "\u4E0B\u8F7D\u56FE\u7247"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => void copyImage(),
+                    "aria-label": "\u590D\u5236\u5206\u4EAB\u56FE\u7247\uFF0C\u7C98\u8D34\u53D1\u7FA4",
+                    className: "min-h-11 flex-1 rounded-lg border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-3 text-sm font-bold whitespace-nowrap",
+                    children: "\u590D\u5236\u56FE\u7247"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => void share(),
+                    "aria-label": "\u7528\u7CFB\u7EDF\u5206\u4EAB\u53D1\u9001\u5206\u4EAB\u56FE\u7247",
+                    className: "min-h-11 flex-1 rounded-lg border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-3 text-sm font-bold whitespace-nowrap",
+                    children: "\u5206\u4EAB"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setPreviewUrl(null),
+                    "aria-label": "\u5173\u95ED\u5206\u4EAB\u56FE\u7247\u9884\u89C8",
+                    className: "min-h-11 rounded-lg border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-3 text-sm font-bold whitespace-nowrap",
+                    children: "\u5173\u95ED"
+                  }
+                )
+              ] }),
+              status && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { role: "status", className: "mt-2 text-sm font-bold", children: status }),
+              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: "\u590D\u5236/\u5206\u4EAB\u5728\u90E8\u5206\u73AF\u5883\u4F1A\u88AB\u62E6\uFF0C\u62E6\u4E86\u5C31\u4E0B\u8F7D\u56FE\u7247\uFF0C\u6216\u957F\u6309\u56FE\u7247\u4FDD\u5B58\u3002" })
+            ]
+          }
+        )
+      }
+    )
+  ] });
+}
+function safeFileName(title, suffix) {
+  const clean = title.replace(/[\\/:*?"<>|]/g, " ").trim() || "\u6F2B\u753B";
+  return `${clean}-${suffix}.png`;
+}
+function ShareCardButton({ data }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    ShareImageButton,
+    {
+      label: "\u751F\u6210\u5206\u4EAB\u5361",
+      ariaLabel: `\u751F\u6210\u300A${data.title}\u300B\u5206\u4EAB\u5361\u7247\u56FE\u7247\uFF0C\u4E0B\u8F7D\u6216\u590D\u5236\u53D1\u7FA4`,
+      dialogLabel: `\u300A${data.title}\u300B\u5206\u4EAB\u5361\u7247\u9884\u89C8`,
+      imageAlt: `\u300A${data.title}\u300B\u5206\u4EAB\u5361\u7247\uFF1A\u5C01\u9762\u3001\u4E66\u540D\u3001\u5206\u6570\u548C\u4E00\u53E5\u7406\u7531`,
+      fileName: safeFileName(data.title, "\u5206\u4EAB\u5361"),
+      shareTitle: data.title,
+      generate: () => renderShareCard(data)
+    }
+  );
+}
+function ShareListButton({
+  data,
+  label
+}) {
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    ShareImageButton,
+    {
+      primary: true,
+      label,
+      ariaLabel: `\u751F\u6210${data.title}\u5408\u96C6\u5206\u4EAB\u56FE\uFF1A${data.items.length} \u4E2A\u60F3\u9884\u5B9A\u53D8\u4F53\u7684\u5C01\u9762\u62FC\u56FE\u3001\u6E05\u5355\u548C\u603B\u4EF7\uFF0C\u4E0B\u8F7D\u6216\u590D\u5236\u53D1\u7FA4`,
+      dialogLabel: `${data.title}\u5408\u96C6\u5206\u4EAB\u56FE\u9884\u89C8`,
+      imageAlt: `${data.title}\u5408\u96C6\u5206\u4EAB\u56FE\uFF1A\u5C01\u9762\u62FC\u56FE\u3001\u60F3\u9884\u5B9A\u6E05\u5355\u548C\u603B\u4EF7`,
+      fileName: safeFileName(data.title, "\u60F3\u8BA2\u5408\u96C6"),
+      shareTitle: data.title,
+      generate: () => renderShareListCard(data)
+    }
+  );
+}
+
 // client/src/release-window.ts
 var CALENDAR_WINDOW_DAYS = 14;
 function daysBetween(from, to) {
@@ -4001,8 +4663,8 @@ function groupByFavoriteSeries(items) {
 }
 
 // client/src/preferences.tsx
-var import_react2 = require("react");
-var import_jsx_runtime4 = require("react/jsx-runtime");
+var import_react3 = require("react");
+var import_jsx_runtime5 = require("react/jsx-runtime");
 var PREF_META = {
   character: {
     label: "\u504F\u597D\u89D2\u8272",
@@ -4024,7 +4686,7 @@ function PrefTypeIcon({
   type,
   className = "h-3.5 w-3.5"
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "svg",
     {
       "aria-hidden": "true",
@@ -4035,12 +4697,12 @@ function PrefTypeIcon({
       strokeLinecap: "round",
       strokeLinejoin: "round",
       className: `${className} shrink-0`,
-      children: type === "character" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: "12", cy: "8", r: "3.6" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M5 20c1.4-3.4 3.9-5 7-5s5.6 1.6 7 5" })
-      ] }) : type === "artist" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M12 6c-1.8-1.3-4-2-8-2v14c4 0 6.2.7 8 2 1.8-1.3 4-2 8-2V4c-4 0-6.2.7-8 2Z" }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "M12 6v14" })
+      children: type === "character" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: "12", cy: "8", r: "3.6" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M5 20c1.4-3.4 3.9-5 7-5s5.6 1.6 7 5" })
+      ] }) : type === "artist" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 6c-1.8-1.3-4-2-8-2v14c4 0 6.2.7 8 2 1.8-1.3 4-2 8-2V4c-4 0-6.2.7-8 2Z" }),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 6v14" })
       ] })
     }
   );
@@ -4112,8 +4774,8 @@ function SearchBox({
   placeholder,
   ariaLabel
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "relative", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "relative", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
       "svg",
       {
         "aria-hidden": "true",
@@ -4124,12 +4786,12 @@ function SearchBox({
         strokeLinecap: "round",
         className: "pointer-events-none absolute top-1/2 left-3.5 h-4.5 w-4.5 -translate-y-1/2 text-[var(--dim)]",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("circle", { cx: "11", cy: "11", r: "7" }),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "m20 20-3.8-3.8" })
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: "11", cy: "11", r: "7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m20 20-3.8-3.8" })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "input",
       {
         type: "search",
@@ -4140,7 +4802,7 @@ function SearchBox({
         className: "min-h-11 w-full rounded-full border border-[var(--ink)] bg-[var(--chip)] pr-11 pl-10 text-base outline-none [&::-webkit-search-cancel-button]:hidden"
       }
     ),
-    value && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+    value && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
       "button",
       {
         type: "button",
@@ -4206,15 +4868,15 @@ function PreferenceSheet({
   themeMode,
   onThemeChange
 }) {
-  const [customGroup, setCustomGroup] = (0, import_react2.useState)("dc");
-  const [customText, setCustomText] = (0, import_react2.useState)("");
-  const [customError, setCustomError] = (0, import_react2.useState)("");
-  const [customOpen, setCustomOpen] = (0, import_react2.useState)(false);
-  const [query, setQuery] = (0, import_react2.useState)("");
-  const [collapsedGroups, setCollapsedGroups] = (0, import_react2.useState)({ character: true, artist: true, series: true });
+  const [customGroup, setCustomGroup] = (0, import_react3.useState)("dc");
+  const [customText, setCustomText] = (0, import_react3.useState)("");
+  const [customError, setCustomError] = (0, import_react3.useState)("");
+  const [customOpen, setCustomOpen] = (0, import_react3.useState)(false);
+  const [query, setQuery] = (0, import_react3.useState)("");
+  const [collapsedGroups, setCollapsedGroups] = (0, import_react3.useState)({ character: true, artist: true, series: true });
   const searching = query.trim().length > 0;
-  const scrollerRef = (0, import_react2.useRef)(null);
-  (0, import_react2.useEffect)(() => {
+  const scrollerRef = (0, import_react3.useRef)(null);
+  (0, import_react3.useEffect)(() => {
     if (loading) return;
     const reset = () => {
       if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
@@ -4223,7 +4885,7 @@ function PreferenceSheet({
     const timer = window.setTimeout(reset, 350);
     return () => window.clearTimeout(timer);
   }, [loading]);
-  (0, import_react2.useEffect)(() => {
+  (0, import_react3.useEffect)(() => {
     const onKey = (event) => {
       if (event.key !== "Escape") return;
       if (document.querySelectorAll('.mhw-scope [role="dialog"]').length > 1) return;
@@ -4321,12 +4983,12 @@ function PreferenceSheet({
     setCustomText("");
     onAddCustom(customGroup, name);
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
     "div",
     {
       className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
       onClick: onClose,
-      children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
         "div",
         {
           ref: scrollerRef,
@@ -4335,11 +4997,11 @@ function PreferenceSheet({
           "aria-label": "\u6211\u7684\u504F\u597D",
           className: "max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] [overflow-anchor:none] sm:rounded-2xl",
           onClick: (event) => event.stopPropagation(),
-          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "px-5 pt-5 pb-safe-offset-5", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "sticky top-0 z-10 -mx-5 -mt-5 flex flex-col gap-3 bg-[var(--surface)] px-5 pt-5 pb-3", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-start gap-3", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("h2", { className: "font-display text-xl", children: "\u6211\u7684\u504F\u597D" }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "px-5 pt-5 pb-safe-offset-5", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "sticky top-0 z-10 -mx-5 -mt-5 flex flex-col gap-3 bg-[var(--surface)] px-5 pt-5 pb-3", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-start gap-3", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { className: "font-display text-xl", children: "\u6211\u7684\u504F\u597D" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                   "button",
                   {
                     type: "button",
@@ -4350,7 +5012,7 @@ function PreferenceSheet({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                 SearchBox,
                 {
                   value: query,
@@ -4360,19 +5022,19 @@ function PreferenceSheet({
                 }
               )
             ] }),
-            !searching && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u70B9\u9009\u5373\u4FDD\u5B58\uFF0C\u518D\u70B9\u4E00\u6B21\u53D6\u6D88\uFF1B\u5DF2\u9009\u540D\u5B57\u4F1A\u7559\u5728\u7EC4\u91CC\u3002" }),
-              !loading && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-col gap-1 text-sm", children: sections.map((section) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("p", { className: "flex items-start gap-1.5", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+            !searching && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u70B9\u9009\u5373\u4FDD\u5B58\uFF0C\u518D\u70B9\u4E00\u6B21\u53D6\u6D88\uFF1B\u5DF2\u9009\u540D\u5B57\u4F1A\u7559\u5728\u7EC4\u91CC\u3002" }),
+              !loading && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 flex flex-col gap-1 text-sm", children: sections.map((section) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex items-start gap-1.5", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                   "span",
                   {
                     className: "mt-0.5 inline-flex shrink-0",
                     style: { color: PREF_META[section.type].color },
-                    children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PrefTypeIcon, { type: section.type, className: "h-4 w-4" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: section.type, className: "h-4 w-4" })
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "min-w-0", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "min-w-0", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                     "span",
                     {
                       className: "font-bold whitespace-nowrap",
@@ -4384,27 +5046,27 @@ function PreferenceSheet({
                       ]
                     }
                   ),
-                  section.selected.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-bold", children: section.selected.join("\u3001") }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "text-[var(--dim)]", children: "\u8FD8\u6CA1\u9009" })
+                  section.selected.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: section.selected.join("\u3001") }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-[var(--dim)]", children: "\u8FD8\u6CA1\u9009" })
                 ] })
               ] }, section.type)) })
             ] }),
-            !searching && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            !searching && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
               "section",
               {
                 "aria-label": "\u5916\u89C2",
                 className: "mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3",
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex flex-wrap items-center gap-x-2 gap-y-1", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("h3", { className: "font-display text-base", children: "\u5916\u89C2" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u53EA\u5F71\u54CD\u6F2B\u753B\u5899\uFF0C\u4E0D\u6539 DSH \u6574\u4F53\u4E3B\u9898" })
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-x-2 gap-y-1", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display text-base", children: "\u5916\u89C2" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u53EA\u5F71\u54CD\u6F2B\u753B\u5899\uFF0C\u4E0D\u6539 DSH \u6574\u4F53\u4E3B\u9898" })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                     "div",
                     {
                       role: "group",
                       "aria-label": "\u6F2B\u753B\u5899\u4E3B\u9898",
                       className: "mt-2 grid grid-cols-3 gap-1.5",
-                      children: ["auto", "light", "dark"].map((mode) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                      children: ["auto", "light", "dark"].map((mode) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                         "button",
                         {
                           type: "button",
@@ -4420,16 +5082,16 @@ function PreferenceSheet({
                 ]
               }
             ),
-            loading ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "py-10 text-center text-sm text-[var(--dim)]", children: "\u6B63\u5728\u8BFB\u4F60\u7684\u504F\u597D\u2026" }) : visibleSections.map((section) => {
+            loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "py-10 text-center text-sm text-[var(--dim)]", children: "\u6B63\u5728\u8BFB\u4F60\u7684\u504F\u597D\u2026" }) : visibleSections.map((section) => {
               const meta = PREF_META[section.type];
               const collapsed = !searching && !!collapsedGroups[section.type];
-              return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                 "section",
                 {
                   "aria-label": section.title,
                   className: "mt-6",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                       "button",
                       {
                         type: "button",
@@ -4444,15 +5106,15 @@ function PreferenceSheet({
                         },
                         className: "flex min-h-11 w-full items-center gap-2 text-left",
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                             "span",
                             {
                               className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white",
                               style: { backgroundColor: meta.badge },
-                              children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PrefTypeIcon, { type: section.type, className: "h-5 w-5" })
+                              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: section.type, className: "h-5 w-5" })
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                             "span",
                             {
                               className: "font-display text-lg",
@@ -4460,11 +5122,11 @@ function PreferenceSheet({
                               children: section.title
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "text-xs whitespace-nowrap text-[var(--dim)] tabular-nums", children: [
+                          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-xs whitespace-nowrap text-[var(--dim)] tabular-nums", children: [
                             "\u5DF2\u9009 ",
                             section.selected.length
                           ] }),
-                          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                             "span",
                             {
                               "aria-hidden": "true",
@@ -4472,7 +5134,7 @@ function PreferenceSheet({
                               style: { backgroundColor: meta.badge }
                             }
                           ),
-                          /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                             "svg",
                             {
                               "aria-hidden": "true",
@@ -4483,16 +5145,16 @@ function PreferenceSheet({
                               strokeLinecap: "round",
                               strokeLinejoin: "round",
                               className: `h-5 w-5 shrink-0 text-[var(--dim)] transition-transform ${collapsed ? "-rotate-90" : ""}`,
-                              children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "m6 9 6 6 6-6" })
+                              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m6 9 6 6 6-6" })
                             }
                           )
                         ]
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { hidden: collapsed, children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: section.desc }),
-                      section.subgroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "mt-3", children: [
-                        group.title && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { hidden: collapsed, children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: section.desc }),
+                      section.subgroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-3", children: [
+                        group.title && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                           "h4",
                           {
                             className: "text-[13px] font-bold",
@@ -4501,23 +5163,23 @@ function PreferenceSheet({
                             },
                             children: [
                               group.title,
-                              prefs[group.key].length > 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("span", { className: "ml-1.5 font-normal text-[var(--dim)] tabular-nums", children: [
+                              prefs[group.key].length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "ml-1.5 font-normal text-[var(--dim)] tabular-nums", children: [
                                 "\u5DF2\u9009 ",
                                 prefs[group.key].length
                               ] })
                             ]
                           }
                         ),
-                        group.names.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: section.type === "series" ? "\u8FD8\u6CA1\u6536\u85CF\u7CFB\u5217\uFF0C\u5728\u4E0B\u9762\u300C\u81EA\u5DF1\u52A0\u4E00\u4E2A\u300D\u91CC\u9009\u7CFB\u5217\u3001\u5199\u7CFB\u5217\u540D\uFF08\u5982 \u793A\u4F8B\u7CFB\u5217\uFF09\u3002" : "\u5899\u4E0A\u8FD8\u6CA1\u6709\u753B\u5E08\uFF0C\u5148\u5728\u4E0B\u9762\u81EA\u5DF1\u52A0\u4E00\u4E2A\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", children: group.names.map((name) => {
+                        group.names.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: section.type === "series" ? "\u8FD8\u6CA1\u6536\u85CF\u7CFB\u5217\uFF0C\u5728\u4E0B\u9762\u300C\u81EA\u5DF1\u52A0\u4E00\u4E2A\u300D\u91CC\u9009\u7CFB\u5217\u3001\u5199\u7CFB\u5217\u540D\uFF08\u5982 \u793A\u4F8B\u7CFB\u5217\uFF09\u3002" : "\u5899\u4E0A\u8FD8\u6CA1\u6709\u753B\u5E08\uFF0C\u5148\u5728\u4E0B\u9762\u81EA\u5DF1\u52A0\u4E00\u4E2A\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", children: group.names.map((name) => {
                           const active = prefs[group.key].includes(name);
                           const forgettable = !active && !group.builtin.includes(name);
-                          return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                             "span",
                             {
                               style: active ? { backgroundColor: meta.badge } : void 0,
                               className: `flex min-h-11 items-center rounded-full border border-[var(--ink)] text-sm font-bold transition-colors ${active ? "text-white" : "bg-[var(--chip)]"}`,
                               children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                                   "button",
                                   {
                                     type: "button",
@@ -4526,12 +5188,12 @@ function PreferenceSheet({
                                     onClick: () => onToggle(group.key, name),
                                     className: `flex min-h-11 items-center gap-1.5 py-1.5 pl-3.5 ${forgettable ? "pr-1" : "pr-3.5"}`,
                                     children: [
-                                      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                                         "span",
                                         {
                                           className: "inline-flex",
                                           style: active ? void 0 : { color: meta.color },
-                                          children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                                          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                                             PrefTypeIcon,
                                             {
                                               type: section.type,
@@ -4544,7 +5206,7 @@ function PreferenceSheet({
                                     ]
                                   }
                                 ),
-                                forgettable && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                                forgettable && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                                   "button",
                                   {
                                     type: "button",
@@ -4562,7 +5224,7 @@ function PreferenceSheet({
                       ] }, group.key)),
                       section.type === "series" && prefs.series.some(
                         (name) => matchesSearch(name, query)
-                      ) && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-3 flex flex-col gap-2", children: prefs.series.filter((name) => matchesSearch(name, query)).map((name) => /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                      ) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-3 flex flex-col gap-2", children: prefs.series.filter((name) => matchesSearch(name, query)).map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                         "button",
                         {
                           type: "button",
@@ -4570,16 +5232,16 @@ function PreferenceSheet({
                           "aria-label": `\u67E5\u770B ${name} \u9AD8\u4EF7\u671F\u520A`,
                           className: "flex min-h-11 w-full items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 text-left text-sm font-bold",
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                               "span",
                               {
                                 className: "inline-flex shrink-0",
                                 style: { color: PREF_META.series.color },
-                                children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
+                                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
                               }
                             ),
-                            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "min-w-0 flex-1 truncate", children: name }),
-                            /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "min-w-0 flex-1 truncate", children: name }),
+                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                               "span",
                               {
                                 className: "shrink-0 text-[13px]",
@@ -4597,13 +5259,13 @@ function PreferenceSheet({
                 section.type
               );
             }),
-            !loading && searching && visibleSections.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("p", { className: "py-8 text-center text-sm text-[var(--dim)]", children: [
+            !loading && searching && visibleSections.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "py-8 text-center text-sm text-[var(--dim)]", children: [
               "\u6CA1\u6709\u627E\u5230\u300C",
               query.trim(),
               "\u300D\u3002\u6362\u4E2A\u540D\u5B57\u8BD5\u8BD5\uFF0C\u6216\u6E05\u9664\u641C\u7D22\u540E\u70B9\u300C\u81EA\u5DF1\u52A0\u4E00\u4E2A\u300D\u3002"
             ] }),
-            !searching && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("section", { "aria-label": "\u81EA\u5B9A\u4E49\u6DFB\u52A0", className: "mt-6", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+            !searching && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u81EA\u5B9A\u4E49\u6DFB\u52A0", className: "mt-6", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -4611,16 +5273,16 @@ function PreferenceSheet({
                   onClick: () => setCustomOpen((value) => !value),
                   className: "flex min-h-11 w-full items-center gap-2 text-left",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "font-display text-base", children: "\u81EA\u5DF1\u52A0\u4E00\u4E2A" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u6CA1\u627E\u5230\u5C31\u624B\u52A8\u52A0" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-base", children: "\u81EA\u5DF1\u52A0\u4E00\u4E2A" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u6CA1\u627E\u5230\u5C31\u624B\u52A8\u52A0" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                       "span",
                       {
                         "aria-hidden": "true",
                         className: "h-0.5 min-w-4 flex-1 rounded-full bg-[var(--line)]"
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                       "svg",
                       {
                         "aria-hidden": "true",
@@ -4631,15 +5293,15 @@ function PreferenceSheet({
                         strokeLinecap: "round",
                         strokeLinejoin: "round",
                         className: `h-5 w-5 shrink-0 text-[var(--dim)] transition-transform ${customOpen ? "" : "-rotate-90"}`,
-                        children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("path", { d: "m6 9 6 6 6-6" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m6 9 6 6 6-6" })
                       }
                     )
                   ]
                 }
               ),
-              customOpen && /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(import_jsx_runtime4.Fragment, { children: [
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5148\u9009\u52A0\u7684\u662F\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217\uFF0C\u518D\u5199\u540D\u5B57\u3002\u7CFB\u5217\u4E0D\u9650\u51FA\u7248\u793E\uFF0C\u5982 \u793A\u4F8B\u7CFB\u5217\u3002" }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", role: "group", "aria-label": "\u6DFB\u52A0\u7C7B\u578B\uFF1A\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217", children: [
+              customOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5148\u9009\u52A0\u7684\u662F\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217\uFF0C\u518D\u5199\u540D\u5B57\u3002\u7CFB\u5217\u4E0D\u9650\u51FA\u7248\u793E\uFF0C\u5982 \u793A\u4F8B\u7CFB\u5217\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 flex flex-wrap gap-2", role: "group", "aria-label": "\u6DFB\u52A0\u7C7B\u578B\uFF1A\u89D2\u8272\u3001\u753B\u5E08\u8FD8\u662F\u7CFB\u5217", children: [
                   { key: "dc", label: "DC \u89D2\u8272", type: "character" },
                   { key: "marvel", label: "Marvel \u89D2\u8272", type: "character" },
                   { key: "artists", label: "\u753B\u5E08", type: "artist" },
@@ -4647,7 +5309,7 @@ function PreferenceSheet({
                 ].map(({ key, label, type }) => {
                   const active = customGroup === key;
                   const meta = PREF_META[type];
-                  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+                  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -4657,12 +5319,12 @@ function PreferenceSheet({
                       style: active ? { backgroundColor: meta.badge } : void 0,
                       className: `flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold transition-colors ${active ? "text-white" : "bg-[var(--chip)]"}`,
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                           "span",
                           {
                             className: "inline-flex",
                             style: active ? void 0 : { color: meta.color },
-                            children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(PrefTypeIcon, { type, className: "h-4 w-4" })
+                            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type, className: "h-4 w-4" })
                           }
                         ),
                         label
@@ -4671,8 +5333,8 @@ function PreferenceSheet({
                     key
                   );
                 }) }),
-                /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "mt-2 flex gap-2", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2 flex gap-2", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                     "input",
                     {
                       value: customText,
@@ -4685,7 +5347,7 @@ function PreferenceSheet({
                       className: "min-h-11 min-w-0 flex-1 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-4 text-base outline-none"
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
                     "button",
                     {
                       type: "button",
@@ -4699,10 +5361,10 @@ function PreferenceSheet({
                     }
                   )
                 ] }),
-                customError && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { role: "status", className: "mt-2 text-xs font-bold text-[var(--marvel)]", children: customError })
+                customError && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { role: "status", className: "mt-2 text-xs font-bold text-[var(--marvel)]", children: customError })
               ] })
             ] }),
-            error && /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("p", { role: "status", className: "mt-4 text-sm font-bold text-[var(--marvel)]", children: error })
+            error && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { role: "status", className: "mt-4 text-sm font-bold text-[var(--marvel)]", children: error })
           ] })
         }
       )
@@ -4720,7 +5382,109 @@ function mergeNames(...lists) {
 }
 
 // client/src/App.tsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime6 = require("react/jsx-runtime");
+var TOKEN_ESTIMATE_ROWS = [
+  { task: "\u6BCF\u65E5\u63A8\u8350", frequency: "\u6BCF\u5929 08:22", perRun: "3\u20136 \u4E07", perWeek: "21\u201342 \u4E07" },
+  {
+    task: "\u7A97\u53E3 / \u8BA8\u8BBA\u5EA6 / \u5347\u503C",
+    frequency: "\u6BCF\u5929 09:15",
+    perRun: "3\u20137 \u4E07",
+    perWeek: "21\u201349 \u4E07"
+  },
+  { task: "\u5468\u56DB\u9009\u4E66\u5468\u62A5", frequency: "\u5468\u56DB 14:32", perRun: "0.1\u20130.3 \u4E07", perWeek: "0.1\u20130.3 \u4E07" },
+  { task: "\u5C01\u9762 / \u4E2D\u57CE / \u9875\u9762\u5237\u65B0", frequency: "\u811A\u672C / \u6309\u9700", perRun: "0", perWeek: "0" },
+  { task: "\u624B\u52A8 AI \u8C03\u7814", frequency: "\u6309\u9700", perRun: "0.5\u20132 \u4E07/\u6B21", perWeek: "\u4E0D\u8BA1\u5165" }
+];
+function TokenEstimateFooter() {
+  const [open, setOpen] = (0, import_react4.useState)(false);
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("footer", { className: "mt-10 border-t border-[var(--line)] pt-1", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "button",
+      {
+        type: "button",
+        "aria-expanded": open,
+        "aria-controls": "ai-token-estimate",
+        "aria-label": `AI \u9884\u8BA1\u7528\u91CF\u7EA6 42 \u5230 91 \u4E07 token \u6BCF\u5468\uFF0C\u6309\u81EA\u52A8\u8C03\u5EA6\u6EE1\u5468\u7C97\u4F30\uFF1B\u5F53\u524D\u8C03\u5EA6\u6682\u505C\u65F6\u5B9E\u9645\u4E3A 0\u3002${open ? "\u6536\u8D77" : "\u5C55\u5F00"}\u6BCF\u9879\u660E\u7EC6`,
+        onClick: () => setOpen((value) => !value),
+        className: "flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1.5 text-[13px] text-[var(--dim)] tabular-nums",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "AI \u9884\u8BA1\u7528\u91CF" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold whitespace-nowrap text-[var(--text)]", children: "\u7EA6 42\u201391 \u4E07 token/\u5468" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { "aria-hidden": "true", children: [
+            "\xB7 \u6EE1\u5468\u4F30\u7B97 \xB7 \u6682\u505C\u65F6\u5B9E\u9645 0 ",
+            open ? "\u25BE" : "\u25B8"
+          ] })
+        ]
+      }
+    ),
+    open && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+      "div",
+      {
+        id: "ai-token-estimate",
+        className: "mb-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm font-black", children: "\u6BCF\u9879\u4F30\u7B97\uFF08\u4E07 token\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2 overflow-x-auto", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+            "table",
+            {
+              "aria-label": "AI token \u9884\u8BA1\u6D88\u8017\u660E\u7EC6\uFF1A\u4EFB\u52A1\u3001\u9891\u7387\u3001\u5355\u6B21\u4F30\u7B97\u3001\u5468\u4F30\u7B97",
+              className: "w-full min-w-[430px] border-collapse text-[13px] tabular-nums",
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("tr", { className: "border-b border-[var(--line)] text-left text-[var(--dim)]", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("th", { scope: "col", className: "py-1.5 pr-1.5 font-bold", children: "\u4EFB\u52A1" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("th", { scope: "col", className: "px-1.5 py-1.5 font-bold whitespace-nowrap", children: "\u9891\u7387" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("th", { scope: "col", className: "px-1.5 py-1.5 text-right font-bold whitespace-nowrap", children: "\u5355\u6B21" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("th", { scope: "col", className: "py-1.5 pl-1.5 text-right font-bold whitespace-nowrap", children: "\u5468\u4F30\u7B97" })
+                ] }) }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tbody", { children: TOKEN_ESTIMATE_ROWS.map((row) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("tr", { className: "border-b border-[var(--line)] last:border-b-0", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "py-2 pr-1.5 font-bold", children: row.task }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "px-1.5 py-2 whitespace-nowrap text-[var(--dim)]", children: row.frequency }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "px-1.5 py-2 text-right whitespace-nowrap", children: row.perRun }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "py-2 pl-1.5 text-right whitespace-nowrap", children: row.perWeek })
+                ] }, row.task)) }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("tfoot", { children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("tr", { className: "border-t-2 border-[var(--text)] font-black", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "py-2 pr-1.5", children: "\u5408\u8BA1" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "px-1.5 py-2", "aria-hidden": "true", children: "\u2014" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "px-1.5 py-2 text-right", "aria-hidden": "true", children: "\u2014" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("td", { className: "py-2 pl-1.5 text-right whitespace-nowrap", children: "42.1\u201391.3 \u4E07/\u5468" })
+                ] }) })
+              ]
+            }
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 text-[13px] font-bold tabular-nums", children: "\u6298\u7B97\u6BCF\u6708\u7EA6 180\u2013390 \u4E07 token\uFF08\u6309 4.3 \u5468\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1.5 text-[13px] leading-relaxed text-[var(--dim)]", children: "\u6309\u4E09\u6761 DSH \u81EA\u52A8\u8C03\u5EA6\u6062\u590D\u540E\u7684\u6EE1\u5468\u7C97\u4F30\uFF1B\u76EE\u524D\u8C03\u5EA6\u4ECD\u6682\u505C\uFF0C\u6240\u4EE5\u8FD9\u4E0D\u662F\u5F53\u524D\u5DF2\u53D1\u751F\u7684\u7528\u91CF\u3002\u8BA8\u8BBA\u5EA6\u67E5\u8BC1\u3001\u5C01\u9762\u76EE\u68C0\u548C\u63A8\u8350\u6587\u6848\u5360\u5927\u5934\uFF1B\u811A\u672C\u5316\u7684\u5C01\u9762 / \u4E2D\u57CE / \u9875\u9762\u5237\u65B0\u4E0D\u8017 AI\u3002\u624B\u52A8 AI \u8C03\u7814\u6309\u9700\u53E6\u7B97\uFF0C\u4E0D\u8BA1\u5165\u5468/\u6708\u5408\u8BA1\u3002\u91CF\u7EA7\u4F30\u7B97\uFF0C\u4E0D\u662F\u5B9E\u6D4B\u8D26\u5355\u3002" })
+        ]
+      }
+    )
+  ] });
+}
+function CopyPreorderListButton({ items }) {
+  const [state, setState] = (0, import_react4.useState)("idle");
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "button",
+    {
+      type: "button",
+      onClick: async () => {
+        const text = [
+          "\u6F2B\u753B\u63A8\u8350\u5899 \xB7 \u60F3\u8BA2\u6E05\u5355",
+          ...items.map(
+            (item, index) => `${index + 1}. ${item.title} \u2014 ${item.variantName}${item.artist ? `\uFF08${item.artist}\uFF09` : ""} \xB7 ${item.priceText}`
+          )
+        ].join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          setState("copied");
+        } catch {
+          setState("failed");
+        }
+        window.setTimeout(() => setState("idle"), 3e3);
+      },
+      "aria-label": `\u590D\u5236\u60F3\u8BA2\u6E05\u5355\uFF0C\u5171 ${items.length} \u4E2A\u53D8\u4F53`,
+      className: "min-h-11 rounded-full border border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-4 text-sm font-bold whitespace-nowrap",
+      children: state === "copied" ? "\u5DF2\u590D\u5236" : state === "failed" ? "\u590D\u5236\u5931\u8D25\uFF0C\u518D\u70B9\u4E00\u6B21" : "\u590D\u5236\u60F3\u8BA2\u6E05\u5355"
+    }
+  );
+}
 var CACHE_PREFIX = "comic-wall-v2:";
 function readCache(key, sanitize) {
   try {
@@ -4864,6 +5628,9 @@ function sanitizeReleases(raw) {
     character: typeof item.character === "string" ? item.character : null,
     artist_preference: typeof item.artist_preference === "string" ? item.artist_preference : null,
     series_preference: typeof item.series_preference === "string" ? item.series_preference : null,
+    locg_id: typeof item.locg_id === "string" ? item.locg_id : null,
+    edition: typeof item.edition === "string" ? item.edition : null,
+    cover_status: item.cover_status === "covered" || item.cover_status === "pending" || item.cover_status === "unpublished" ? item.cover_status : null,
     // Caches written before 想预定 stars have no want_preorder.
     variants: Array.isArray(item.variants) ? item.variants.map((variant) => ({
       ...variant,
@@ -4928,7 +5695,7 @@ function StarIcon({
   filled = false,
   className = "h-4 w-4"
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "svg",
     {
       "aria-hidden": "true",
@@ -4939,12 +5706,12 @@ function StarIcon({
       strokeLinecap: "round",
       strokeLinejoin: "round",
       className: `${className} shrink-0`,
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8Z" })
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8Z" })
     }
   );
 }
 function CheckIcon({ className = "h-4 w-4" }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "svg",
     {
       "aria-hidden": "true",
@@ -4955,12 +5722,12 @@ function CheckIcon({ className = "h-4 w-4" }) {
       strokeLinecap: "round",
       strokeLinejoin: "round",
       className: `${className} shrink-0`,
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m4.5 12.5 4.7 4.8L19.5 6.8" })
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m4.5 12.5 4.7 4.8L19.5 6.8" })
     }
   );
 }
 function TrendIcon({ className = "h-4 w-4" }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "svg",
     {
       "aria-hidden": "true",
@@ -4972,8 +5739,8 @@ function TrendIcon({ className = "h-4 w-4" }) {
       strokeLinejoin: "round",
       className: `${className} shrink-0`,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M3 17l6-6 4 4 8-8" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M15 7h6v6" })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M3 17l6-6 4 4 8-8" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M15 7h6v6" })
       ]
     }
   );
@@ -4984,14 +5751,14 @@ function PrefBadge({
   plain = false
 }) {
   const meta = PREF_META[type];
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "span",
     {
       className: "inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-white",
       style: { backgroundColor: meta.badge },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "min-w-0 break-words", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "min-w-0 break-words", children: [
           plain ? type === "character" ? "\u89D2\u8272" : type === "artist" ? "\u753B\u5E08" : "\u7CFB\u5217" : meta.label,
           " ",
           "\xB7",
@@ -5013,8 +5780,8 @@ function FilterButton({
   onOpen,
   onClear
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "flex shrink-0 items-center gap-1.5", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "flex shrink-0 items-center gap-1.5", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -5023,7 +5790,7 @@ function FilterButton({
         "aria-label": count > 0 ? `\u6253\u5F00\u7B5B\u9009\uFF0C\u5DF2\u9009 ${count} \u4E2A\u6761\u4EF6` : "\u6253\u5F00\u7B5B\u9009",
         className: `flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${count > 0 ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--chip)] text-[var(--text)]"}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "svg",
             {
               "aria-hidden": "true",
@@ -5034,15 +5801,15 @@ function FilterButton({
               strokeLinecap: "round",
               strokeLinejoin: "round",
               className: "h-4 w-4 shrink-0",
-              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5Z" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5Z" })
             }
           ),
           "\u7B5B\u9009",
-          count > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--marvel-badge)] px-1 text-xs font-bold text-white tabular-nums", children: count })
+          count > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--marvel-badge)] px-1 text-xs font-bold text-white tabular-nums", children: count })
         ]
       }
     ),
-    count > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    count > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "button",
       {
         type: "button",
@@ -5061,12 +5828,12 @@ function FilterSheet({
   onApply,
   onClose
 }) {
-  const [draft, setDraft] = (0, import_react3.useState)(
+  const [draft, setDraft] = (0, import_react4.useState)(
     () => Object.fromEntries(
       Object.entries(selection).map(([key, values]) => [key, [...values]])
     )
   );
-  const [query, setQuery] = (0, import_react3.useState)("");
+  const [query, setQuery] = (0, import_react4.useState)("");
   const searching = query.trim().length > 0;
   const draftCount = filterCount(draft);
   const visibleGroups = groups.map((group) => {
@@ -5089,19 +5856,19 @@ function FilterSheet({
       [groupKey]: current.includes(value) ? current.filter((entry) => entry !== value) : [...current, value]
     };
   });
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "div",
     {
       className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
       onClick: onClose,
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "div",
         {
           role: "dialog",
@@ -5110,12 +5877,12 @@ function FilterSheet({
           className: "flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl",
           onClick: (event) => event.stopPropagation(),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-start gap-3 px-5 pt-5 pb-1", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { className: "font-display text-xl", children: title }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-start gap-3 px-5 pt-5 pb-1", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h2", { className: "font-display text-xl", children: title }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: [
                   "\u53EF\u4EE5\u591A\u9009\uFF0C\u9009\u5B8C\u70B9\u300C\u5E94\u7528\u7B5B\u9009\u300D\u3002",
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "span",
                     {
                       className: "font-bold",
@@ -5124,7 +5891,7 @@ function FilterSheet({
                     }
                   ),
                   "\uFF0C",
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "span",
                     {
                       className: "font-bold",
@@ -5132,9 +5899,9 @@ function FilterSheet({
                       children: "\u7D2B\u8272\u662F\u753B\u5E08"
                     }
                   ),
-                  groups.some((group) => group.type === "series") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                  groups.some((group) => group.type === "series") && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
                     "\uFF0C",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "font-bold",
@@ -5143,9 +5910,9 @@ function FilterSheet({
                       }
                     )
                   ] }),
-                  groups.some((group) => group.accent === "preorder") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                  groups.some((group) => group.accent === "preorder") && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
                     "\uFF0C",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "font-bold",
@@ -5154,9 +5921,9 @@ function FilterSheet({
                       }
                     )
                   ] }),
-                  groups.some((group) => group.accent === "appreciation") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                  groups.some((group) => group.accent === "appreciation") && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
                     "\uFF0C",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "font-bold",
@@ -5168,7 +5935,7 @@ function FilterSheet({
                   "\u3002"
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -5179,7 +5946,7 @@ function FilterSheet({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "px-5 pt-2 pb-1", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "px-5 pt-2 pb-1", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               SearchBox,
               {
                 value: query,
@@ -5188,8 +5955,8 @@ function FilterSheet({
                 ariaLabel: "\u641C\u7D22\u7B5B\u9009\u6761\u4EF6"
               }
             ) }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-h-0 flex-1 overflow-y-auto px-5 pb-2", children: [
-              searching && visibleGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "py-8 text-center text-sm text-[var(--dim)]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-h-0 flex-1 overflow-y-auto px-5 pb-2", children: [
+              searching && visibleGroups.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "py-8 text-center text-sm text-[var(--dim)]", children: [
                 "\u6CA1\u6709\u627E\u5230\u300C",
                 query.trim(),
                 "\u300D\uFF0C\u6362\u4E2A\u540D\u5B57\u8BD5\u8BD5\u3002"
@@ -5200,22 +5967,22 @@ function FilterSheet({
                   badge: `var(--${group.accent}-badge)`
                 } : null;
                 const selected = draft[group.key] ?? [];
-                return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                   "section",
                   {
                     "aria-label": group.title,
                     className: "mt-5",
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-center gap-2", children: [
-                        (group.type || group.accent) && meta && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-center gap-2", children: [
+                        (group.type || group.accent) && meta && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                           "span",
                           {
                             className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white",
                             style: { backgroundColor: meta.badge },
-                            children: group.type ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: group.type, className: "h-5 w-5" }) : group.accent === "preorder" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { filled: true, className: "h-5 w-5" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, { className: "h-5 w-5" })
+                            children: group.type ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: group.type, className: "h-5 w-5" }) : group.accent === "preorder" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { filled: true, className: "h-5 w-5" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, { className: "h-5 w-5" })
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                           "h3",
                           {
                             className: "font-display text-lg",
@@ -5223,11 +5990,11 @@ function FilterSheet({
                             children: group.title
                           }
                         ),
-                        selected.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
+                        selected.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
                           "\u5DF2\u9009 ",
                           selected.length
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                           "span",
                           {
                             "aria-hidden": "true",
@@ -5238,9 +6005,9 @@ function FilterSheet({
                           }
                         )
                       ] }),
-                      group.options.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: group.emptyHint ?? "\u8FD9\u91CC\u6682\u65F6\u6CA1\u6709\u53EF\u9009\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2.5 flex flex-wrap gap-2", children: group.options.map((option) => {
+                      group.options.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: group.emptyHint ?? "\u8FD9\u91CC\u6682\u65F6\u6CA1\u6709\u53EF\u9009\u9879\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2.5 flex flex-wrap gap-2", children: group.options.map((option) => {
                         const active = selected.includes(option.value);
-                        return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                        return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                           "button",
                           {
                             type: "button",
@@ -5250,18 +6017,18 @@ function FilterSheet({
                             style: active && meta ? { backgroundColor: meta.badge } : void 0,
                             className: `flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ink)] px-3.5 text-sm font-bold transition-colors ${active ? meta ? "text-white" : "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--chip)]"}`,
                             children: [
-                              (group.type || group.accent) && meta && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                              (group.type || group.accent) && meta && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                                 "span",
                                 {
                                   className: "inline-flex",
                                   style: active ? void 0 : { color: meta.color },
-                                  children: group.type ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                                  children: group.type ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                                     PrefTypeIcon,
                                     {
                                       type: group.type,
                                       className: "h-4 w-4"
                                     }
-                                  ) : group.accent === "preorder" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { filled: active }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, {})
+                                  ) : group.accent === "preorder" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { filled: active }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, {})
                                 }
                               ),
                               active ? `\u2713 ${option.label}` : option.label
@@ -5276,8 +6043,8 @@ function FilterSheet({
                 );
               })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-center gap-2 border-t border-[var(--line)] px-5 pt-3 pb-safe-offset-4", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-center gap-2 border-t border-[var(--line)] px-5 pt-3 pb-safe-offset-4", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -5287,7 +6054,7 @@ function FilterSheet({
                   children: "\u6E05\u9664\u5168\u90E8"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -5314,7 +6081,7 @@ var EMPTY_PREFS = {
   known: { dc: [], marvel: [], artists: [], series: [] }
 };
 function useMouseDragScroll() {
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     let drag = null;
     let suppressClickUntil = 0;
     const snapTimers = /* @__PURE__ */ new WeakMap();
@@ -5403,19 +6170,18 @@ function App() {
   useMouseDragScroll();
   const theme = useMhwTheme();
   const queryClient2 = useQueryClient();
-  const [tab, setTab] = (0, import_react3.useState)("wall");
-  const [lastIssueTab, setLastIssueTab] = (0, import_react3.useState)("releases");
-  const [visited, setVisited] = (0, import_react3.useState)(
+  const [tab, setTab] = (0, import_react4.useState)("wall");
+  const [globalQuery, setGlobalQuery] = (0, import_react4.useState)("");
+  const [visited, setVisited] = (0, import_react4.useState)(
     () => /* @__PURE__ */ new Set(["wall"])
   );
-  const openTab = (0, import_react3.useCallback)((next) => {
+  const openTab = (0, import_react4.useCallback)((next) => {
     setVisited(
       (prev) => prev.has(next) ? prev : new Set(prev).add(next)
     );
-    if (next === "releases" || next === "favorites") setLastIssueTab(next);
     setTab(next);
   }, []);
-  const openCalendarTab = (0, import_react3.useCallback)(() => openTab("releases"), [openTab]);
+  const openCalendarTab = (0, import_react4.useCallback)(() => openTab("releases"), [openTab]);
   const wall = useQuery({
     queryKey: ["recommendations"],
     queryFn: () => api.list_recommendations({}),
@@ -5431,7 +6197,7 @@ function App() {
     queryKey: ["midtown-deals"],
     refetchOnWindowFocus: false,
     queryFn: () => api.list_midtown_deals({}),
-    enabled: tab === "deals",
+    enabled: tab === "deals" || globalQuery.trim().length > 0,
     initialData: () => readCache("deals", sanitizeDeals),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 6e4
@@ -5440,7 +6206,7 @@ function App() {
     queryKey: ["hot-comics"],
     refetchOnWindowFocus: false,
     queryFn: () => api.list_hot_comics({}),
-    enabled: tab === "hot",
+    enabled: tab === "hot" || globalQuery.trim().length > 0,
     initialData: () => readCache("hot", sanitizeHot),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 6e4
@@ -5451,7 +6217,7 @@ function App() {
     queryFn: () => api.list_releases({}),
     // 「已收藏」和日历共用同一份数据：已截止预定、从日历移除的书
     // 仍要留在收藏里。
-    enabled: tab === "releases" || tab === "favorites",
+    enabled: tab === "releases" || tab === "favorites" || globalQuery.trim().length > 0,
     initialData: () => readCache("releases", sanitizeReleases),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 6e4
@@ -5465,7 +6231,7 @@ function App() {
     refetchOnWindowFocus: false,
     staleTime: 0
   });
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const polled = appreciationPoll.data;
     const current = releases.data?.appreciation_status;
     if (!polled || !current) return;
@@ -5473,16 +6239,16 @@ function App() {
       void queryClient2.invalidateQueries({ queryKey: ["releases"] });
     }
   }, [appreciationPoll.data, releases.data, queryClient2]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (wall.data && !wall.isFetching) writeCache("wall", wall.data);
   }, [wall.data, wall.isFetching]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (deals.data && !deals.isFetching) writeCache("deals", deals.data);
   }, [deals.data, deals.isFetching]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (hot.data && !hot.isFetching) writeCache("hot", hot.data);
   }, [hot.data, hot.isFetching]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (releases.data && !releases.isFetching) {
       writeCache("releases", releases.data);
     }
@@ -5502,27 +6268,41 @@ function App() {
     queryFn: () => api.list_releases({}),
     staleTime: 5 * 6e4
   });
-  const retryDeals = (0, import_react3.useCallback)(() => void deals.refetch(), [deals.refetch]);
-  const retryHot = (0, import_react3.useCallback)(() => void hot.refetch(), [hot.refetch]);
-  const retryReleases = (0, import_react3.useCallback)(
+  const warmedReleases = (0, import_react4.useRef)(false);
+  (0, import_react4.useEffect)(() => {
+    if (!wall.data || warmedReleases.current) return;
+    const timer = window.setTimeout(() => {
+      warmedReleases.current = true;
+      void queryClient2.prefetchQuery({
+        queryKey: ["releases"],
+        queryFn: () => api.list_releases({}),
+        staleTime: 5 * 6e4
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [wall.data, queryClient2]);
+  const retryDeals = (0, import_react4.useCallback)(() => void deals.refetch(), [deals.refetch]);
+  const retryHot = (0, import_react4.useCallback)(() => void hot.refetch(), [hot.refetch]);
+  const retryReleases = (0, import_react4.useCallback)(
     () => void releases.refetch(),
     [releases.refetch]
   );
-  const [wallSel, setWallSel] = (0, import_react3.useState)({});
-  const [wallQuery, setWallQuery] = (0, import_react3.useState)("");
-  const wallSearchRef = (0, import_react3.useRef)(null);
-  const [wallPrefOnly, setWallPrefOnly] = (0, import_react3.useState)(false);
-  const [wallFilterOpen, setWallFilterOpen] = (0, import_react3.useState)(false);
-  const [sortMode, setSortMode] = (0, import_react3.useState)("latest");
-  const [selectedId, setSelectedId] = (0, import_react3.useState)(null);
-  const [prefsOpen, setPrefsOpen] = (0, import_react3.useState)(false);
-  const [notice, setNotice] = (0, import_react3.useState)("");
-  const [prefError, setPrefError] = (0, import_react3.useState)("");
-  const [refreshing, setRefreshing] = (0, import_react3.useState)(false);
-  const [refreshNotice, setRefreshNotice] = (0, import_react3.useState)("");
-  const refreshTimer = (0, import_react3.useRef)(void 0);
-  (0, import_react3.useEffect)(() => () => window.clearTimeout(refreshTimer.current), []);
-  (0, import_react3.useEffect)(() => {
+  const [wallSel, setWallSel] = (0, import_react4.useState)({});
+  const [wallQuery, setWallQuery] = (0, import_react4.useState)("");
+  const wallSearchRef = (0, import_react4.useRef)(null);
+  const [wallPrefOnly, setWallPrefOnly] = (0, import_react4.useState)(false);
+  const [wallHighlight, setWallHighlight] = (0, import_react4.useState)(null);
+  const [wallFilterOpen, setWallFilterOpen] = (0, import_react4.useState)(false);
+  const [sortMode, setSortMode] = (0, import_react4.useState)("latest");
+  const [selectedId, setSelectedId] = (0, import_react4.useState)(null);
+  const [prefsOpen, setPrefsOpen] = (0, import_react4.useState)(false);
+  const [notice, setNotice] = (0, import_react4.useState)("");
+  const [prefError, setPrefError] = (0, import_react4.useState)("");
+  const [refreshing, setRefreshing] = (0, import_react4.useState)(false);
+  const [refreshNotice, setRefreshNotice] = (0, import_react4.useState)("");
+  const refreshTimer = (0, import_react4.useRef)(void 0);
+  (0, import_react4.useEffect)(() => () => window.clearTimeout(refreshTimer.current), []);
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       const el = event.target;
       const typing = el !== null && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
@@ -5536,13 +6316,13 @@ function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [tab, wallQuery]);
-  const [customNames, setCustomNames] = (0, import_react3.useState)({
+  const [customNames, setCustomNames] = (0, import_react4.useState)({
     dc: [],
     marvel: [],
     artists: [],
     series: []
   });
-  const [keySeries, setKeySeries] = (0, import_react3.useState)(null);
+  const [keySeries, setKeySeries] = (0, import_react4.useState)(null);
   const setStatus = useMutation({
     mutationFn: (args) => api.set_status(args),
     onMutate: async (args) => {
@@ -5650,19 +6430,19 @@ function App() {
   const seriesPrefCount = prefs.series.length;
   const prefCount = characterPrefCount + artistPrefCount + seriesPrefCount;
   const selected = items.find((item) => item.id === selectedId) ?? null;
-  const favoriteCharacters = (0, import_react3.useMemo)(
+  const favoriteCharacters = (0, import_react4.useMemo)(
     () => /* @__PURE__ */ new Set([...prefs.dc, ...prefs.marvel]),
     [prefs]
   );
-  const favoriteArtists = (0, import_react3.useMemo)(() => new Set(prefs.artists), [prefs]);
-  const favoriteSeries = (0, import_react3.useMemo)(() => new Set(prefs.series), [prefs]);
+  const favoriteArtists = (0, import_react4.useMemo)(() => new Set(prefs.artists), [prefs]);
+  const favoriteSeries = (0, import_react4.useMemo)(() => new Set(prefs.series), [prefs]);
   const releasesVisibleCount = releases.data ? releases.data.items.filter(
-    (item) => (favoriteCharacters.size === 0 && favoriteArtists.size === 0 && favoriteSeries.size === 0 ? true : item.character !== null && favoriteCharacters.has(item.character) || item.artist_preference !== null && favoriteArtists.has(item.artist_preference) || item.series_preference !== null && favoriteSeries.has(item.series_preference)) && inCalendarWindow2(item, "foc")
+    (item) => (favoriteCharacters.size === 0 && favoriteArtists.size === 0 && favoriteSeries.size === 0 ? true : item.character !== null && favoriteCharacters.has(item.character) || item.artist_preference !== null && favoriteArtists.has(item.artist_preference) || item.series_preference !== null && favoriteSeries.has(item.series_preference) || crossArtistHits(item, favoriteArtists).length > 0) && inCalendarWindow2(item, "foc")
   ).length : 0;
   const favoritesCount = releases.data ? releases.data.items.filter((item) => purchasedCount(item) > 0).length : 0;
   const characterHits = (comic) => comic.characters.filter((name) => favoriteCharacters.has(name));
   const artistHitName = (comic) => comic.artist !== null && favoriteArtists.has(comic.artist) ? comic.artist : null;
-  const wallArtists = (0, import_react3.useMemo)(() => {
+  const wallArtists = (0, import_react4.useMemo)(() => {
     const seen = [];
     for (const item of items) {
       if (item.artist && !seen.includes(item.artist)) seen.push(item.artist);
@@ -5670,18 +6450,18 @@ function App() {
     return seen;
   }, [items]);
   const latestDate = items[0]?.date;
-  const heroItems = (0, import_react3.useMemo)(
+  const heroItems = (0, import_react4.useMemo)(
     () => items.filter((item) => item.date === latestDate),
     [items, latestDate]
   );
-  const archiveItems = (0, import_react3.useMemo)(
+  const archiveItems = (0, import_react4.useMemo)(
     () => items.filter((item) => item.date !== latestDate),
     [items, latestDate]
   );
   const wallFilterCount = filterCount(wallSel);
   const wallQueryText = wallQuery.trim().toLowerCase();
-  const wallHasFilter = wallPrefOnly || wallFilterCount > 0 || wallQueryText.length > 0;
-  const filteredItems = (0, import_react3.useMemo)(() => {
+  const wallHasFilter = wallPrefOnly || wallHighlight !== null || wallFilterCount > 0 || wallQueryText.length > 0;
+  const filteredItems = (0, import_react4.useMemo)(() => {
     const publishers = wallSel.publishers ?? [];
     const statuses = wallSel.statuses ?? [];
     const characters = wallSel.characters ?? [];
@@ -5706,6 +6486,9 @@ function App() {
       if (statuses.length > 0 && !statuses.includes(item.status)) {
         return false;
       }
+      if (wallHighlight !== null && !(item.highlight_tags ?? []).includes(wallHighlight)) {
+        return false;
+      }
       if (wallPrefOnly && !item.characters.some((name) => favoriteCharacters.has(name)) && !(item.artist !== null && favoriteArtists.has(item.artist))) {
         return false;
       }
@@ -5718,15 +6501,129 @@ function App() {
       }
       return true;
     });
-  }, [items, wallSel, wallPrefOnly, favoriteCharacters, favoriteArtists, wallQueryText]);
-  const sortedItems = (0, import_react3.useMemo)(() => {
+  }, [items, wallSel, wallPrefOnly, wallHighlight, favoriteCharacters, favoriteArtists, wallQueryText]);
+  const sortedItems = (0, import_react4.useMemo)(() => {
     if (sortMode !== "buzz") return filteredItems;
     return [...filteredItems].sort(
       (a, b) => (b.buzz_score ?? -1) - (a.buzz_score ?? -1)
     );
   }, [filteredItems, sortMode]);
+  const globalQueryText = globalQuery.trim().toLowerCase();
+  const globalGroups = (0, import_react4.useMemo)(() => {
+    if (!globalQueryText) return [];
+    const hit = (...values) => values.some((value) => (value ?? "").toLowerCase().includes(globalQueryText));
+    const groups = [
+      {
+        label: "\u63A8\u8350\u5899",
+        ...(() => {
+          const found = items.filter(
+            (item) => hit(item.title_zh, item.title_en, item.creators, item.characters.join(" "), item.artist, item.reason, item.synopsis)
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `wall-${item.id}`,
+              label: item.title_zh,
+              note: `${item.publisher} \xB7 ${item.title_en}`,
+              onPick: () => {
+                setSelectedId(item.id);
+                openTab("wall");
+                setGlobalQuery("");
+              }
+            }))
+          };
+        })()
+      },
+      {
+        label: "\u4E2D\u57CE\u964D\u4EF7",
+        ...(() => {
+          const found = (deals.data?.deals ?? []).filter(
+            (deal) => hit(deal.title, deal.publisher_label)
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((deal) => ({
+              key: `deal-${deal.id}`,
+              label: deal.title,
+              note: `${deal.publisher_label} \xB7 -${deal.discount_percent}%`,
+              onPick: () => {
+                openTab("deals");
+                setGlobalQuery("");
+              }
+            }))
+          };
+        })()
+      },
+      {
+        label: "\u8FD1\u671F\u70ED\u7092",
+        ...(() => {
+          const found = (hot.data?.items ?? []).filter((comic) => hit(comic.title));
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((comic) => ({
+              key: `hot-${comic.id}`,
+              label: comic.title,
+              note: "\u8FD1\u671F\u70ED\u7092 \xB7 \u53EA\u5C55\u793A",
+              onPick: () => {
+                openTab("hot");
+                setGlobalQuery("");
+              }
+            }))
+          };
+        })()
+      },
+      {
+        label: "\u65B0\u520A",
+        ...(() => {
+          const found = (releases.data?.items ?? []).filter(
+            (item) => hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators)
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `release-${item.id}`,
+              label: item.title,
+              note: `${item.publisher_label} \xB7 ${item.release_date}`,
+              onPick: () => {
+                openTab(purchasedCount(item) > 0 ? "favorites" : "releases");
+                setGlobalQuery("");
+              }
+            }))
+          };
+        })()
+      },
+      {
+        label: "\u5DF2\u6536\u85CF",
+        ...(() => {
+          const found = (releases.data?.items ?? []).filter(
+            (item) => purchasedCount(item) > 0 && hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators)
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `fav-${item.id}`,
+              label: item.title,
+              note: `\u5DF2\u6536\u85CF \xB7 ${purchasedVariants(item).map((variant) => variant.name).join("\u3001")}`,
+              onPick: () => {
+                openTab("favorites");
+                setGlobalQuery("");
+              }
+            }))
+          };
+        })()
+      }
+    ];
+    return groups.filter((group) => group.total > 0);
+  }, [globalQueryText, items, deals.data, hot.data, releases.data, openTab]);
+  const headerWeekDue = releases.data ? releases.data.items.filter((item) => {
+    const deadline = focDeadline(item.foc_date);
+    return deadline !== null && !isPreorderClosed2(item) && daysBetween(todayLocal(), deadline) >= 0 && daysBetween(todayLocal(), deadline) <= daysToSunday();
+  }).length : null;
+  const headerMarked = releases.data ? releases.data.items.reduce((sum, item) => sum + preorderCount(item), 0) : null;
+  const headerOrdered = releases.data ? releases.data.items.filter((item) => item.purchase_record?.stage === "ordered").length : null;
+  const headerUnpaid = releases.data ? releases.data.items.filter((item) => (item.purchase_record?.unpaid_price ?? 0) > 0).length : null;
   const setStatusMutate = setStatus.mutate;
-  const toggleStatus = (0, import_react3.useCallback)(
+  const toggleStatus = (0, import_react4.useCallback)(
     (comic, target) => {
       setStatusMutate({
         id: comic.id,
@@ -5813,6 +6710,42 @@ function App() {
     window.clearTimeout(refreshTimer.current);
     refreshTimer.current = window.setTimeout(() => setRefreshNotice(""), 3e3);
   };
+  const exportAllJson = async () => {
+    setRefreshNotice("\u6B63\u5728\u6574\u7406\u5168\u90E8\u6570\u636E\u2026");
+    try {
+      const [recs, dl, ht, rel, keys] = await Promise.all([
+        api.list_recommendations({}),
+        api.list_midtown_deals({}),
+        api.list_hot_comics({}),
+        api.list_releases({}),
+        api.list_series_key_issues({})
+      ]);
+      const payload = {
+        exported_at: (/* @__PURE__ */ new Date()).toISOString(),
+        recommendations: recs,
+        midtown_deals: dl,
+        hot_comics: ht,
+        releases: rel,
+        series_key_issues: keys
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json;charset=utf-8"
+      });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = `manhua-wall-all-${todayLocal()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(href);
+      setRefreshNotice("\u5DF2\u5BFC\u51FA\u5168\u90E8\u6570\u636E JSON");
+    } catch {
+      setRefreshNotice("\u5BFC\u51FA\u5931\u8D25\uFF1A\u6709\u6570\u636E\u6CA1\u62C9\u5230\uFF0C\u518D\u8BD5\u4E00\u6B21\u3002");
+    }
+    window.clearTimeout(refreshTimer.current);
+    refreshTimer.current = window.setTimeout(() => setRefreshNotice(""), 3e3);
+  };
   const cardProps = (comic) => ({
     comic,
     characterHits: characterHits(comic),
@@ -5820,33 +6753,43 @@ function App() {
     onOpen: setSelectedId,
     onToggle: toggleStatus
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-h-dvh-safe bg-[var(--bg)] text-[var(--text)]", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SafeAreaTopScrim, { backgroundColor: "var(--bg)" }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("main", { className: "@container mx-auto w-full max-w-[1120px] px-4 pb-12 sm:px-6 lg:px-8", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-h-dvh-safe bg-[var(--bg)] text-[var(--text)]", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SafeAreaTopScrim, { backgroundColor: "var(--bg)" }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("main", { className: "@container mx-auto w-full max-w-[1120px] px-4 pb-12 sm:px-6 lg:px-8", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "section",
         {
           "aria-label": "\u7EDF\u8BA1",
           className: "flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] pt-3 pb-2",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h1", { className: "font-display text-xl leading-none", children: "\u6F2B\u753B\u63A8\u8350\u5899" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-baseline gap-1.5", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h1", { className: "font-display text-xl leading-none", children: "\u6F2B\u753B\u63A8\u8350\u5899" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                  "span",
+                  {
+                    className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
+                    title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
+                    children: "v1.10.0"
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums", children: [
                 "\u5DF2\u63A8\u8350",
                 " ",
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.total }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.total }),
                 " \xB7 \u60F3\u770B ",
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.want }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.want }),
                 " \xB7 \u770B\u8FC7 ",
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.read }),
-                stats.skipped > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: wall.isPending ? "\u2014" : stats.read }),
+                stats.skipped > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
                   " \xB7 \u4E0D\u611F\u5174\u8DA3 ",
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: stats.skipped })
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: stats.skipped })
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "ml-auto flex flex-wrap items-center justify-end gap-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "ml-auto flex flex-wrap items-center justify-end gap-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -5857,7 +6800,7 @@ function App() {
                   title: "\u53EA\u91CD\u65B0\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\uFF1BAI \u8C03\u7814\u7531 DSH \u5B9A\u65F6\u4EFB\u52A1\u6267\u884C",
                   className: "flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                       "svg",
                       {
                         "aria-hidden": "true",
@@ -5869,18 +6812,32 @@ function App() {
                         strokeLinejoin: "round",
                         className: `h-4 w-4 ${refreshing ? "motion-safe:animate-spin" : ""}`,
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M21 3v5h-5" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M8 16H3v5" })
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M21 3v5h-5" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M8 16H3v5" })
                         ]
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u5237\u65B0\u6570\u636E" })
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u5237\u65B0\u6570\u636E" })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  onClick: theme.cycle,
+                  "aria-label": `\u5916\u89C2\uFF1A${THEME_LABELS[theme.mode]}\uFF1B\u70B9\u51FB\u5207\u6362\u81EA\u52A8\u3001\u767D\u5929\u3001\u9ED1\u591C`,
+                  title: "\u5207\u6362\u5916\u89C2\uFF1A\u81EA\u52A8 / \u767D\u5929 / \u9ED1\u591C",
+                  className: "flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap",
+                  children: [
+                    "\u5916\u89C2\uFF1A",
+                    THEME_LABELS[theme.mode]
+                  ]
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -5889,36 +6846,36 @@ function App() {
                   className: "flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap tabular-nums",
                   children: [
                     "\u6211\u7684\u504F\u597D",
-                    prefCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                    prefCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                         "span",
                         {
                           className: "inline-flex items-center gap-0.5",
                           style: { color: PREF_META.character.color },
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "character", className: "h-4 w-4" }),
+                            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "character", className: "h-4 w-4" }),
                             characterPrefCount
                           ]
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                         "span",
                         {
                           className: "inline-flex items-center gap-0.5",
                           style: { color: PREF_META.artist.color },
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" }),
+                            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" }),
                             artistPrefCount
                           ]
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                         "span",
                         {
                           className: "inline-flex items-center gap-0.5",
                           style: { color: PREF_META.series.color },
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series", className: "h-4 w-4" }),
+                            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series", className: "h-4 w-4" }),
                             seriesPrefCount
                           ]
                         }
@@ -5931,9 +6888,9 @@ function App() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { children: "DSH \u81EA\u52A8\u66F4\u65B0\uFF1A\u6BCF\u5929 08:22 \u63A8\u8350 \xB7 09:15 \u7A97\u53E3/\u8BA8\u8BBA\u5EA6/\u5347\u503C \xB7 \u5468\u56DB 14:32 \u5468\u62A5" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { children: "DSH \u81EA\u52A8\u4EFB\u52A1\uFF08\u4EE5\u5B9E\u9645\u8C03\u5EA6\u4E3A\u51C6\uFF09\uFF1A\u6BCF\u5929 08:22 \u63A8\u8350 \xB7 09:15 \u7A97\u53E3/\u8BA8\u8BBA\u5EA6/\u5347\u503C \xB7 \u5468\u56DB 14:32 \u5468\u62A5" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -5942,16 +6899,107 @@ function App() {
             className: "ml-auto min-h-9 shrink-0 rounded-lg border border-[var(--line)] px-2 text-xs font-bold whitespace-nowrap text-[var(--text)]",
             children: "\u5BFC\u51FA\u4E66\u5355 .md"
           }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: () => void exportAllJson(),
+            "aria-label": "\u5BFC\u51FA\u5168\u90E8\u6570\u636E\u4E3A JSON \u6587\u4EF6",
+            className: "min-h-9 shrink-0 rounded-lg border border-[var(--line)] px-2 text-xs font-bold whitespace-nowrap text-[var(--text)]",
+            children: "\u5BFC\u51FA\u5168\u90E8 JSON"
+          }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "input",
+          {
+            type: "search",
+            value: globalQuery,
+            onChange: (event) => setGlobalQuery(event.target.value),
+            placeholder: "\u4E94\u9875\u5168\u5C40\u641C\u7D22\uFF1A\u63A8\u8350\u5899 / \u4E2D\u57CE / \u70ED\u7092 / \u65B0\u520A / \u5DF2\u6536\u85CF",
+            "aria-label": "\u4E94\u9875\u5168\u5C40\u641C\u7D22",
+            className: "min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--chip)] px-3 text-sm outline-none focus-visible:border-[var(--text)]"
+          }
+        ),
+        globalQueryText.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "div",
+          {
+            role: "region",
+            "aria-label": "\u5168\u5C40\u641C\u7D22\u7ED3\u679C",
+            className: "mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3",
+            children: globalGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "text-sm text-[var(--dim)]", children: [
+              "\u4E94\u9875\u91CC\u90FD\u6CA1\u6709\u627E\u5230\u300C",
+              globalQuery.trim(),
+              "\u300D\u3002"
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid gap-3 sm:grid-cols-2", children: globalGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": `${group.label}\u641C\u7D22\u7ED3\u679C ${group.total} \u6761`, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h2", { className: "text-xs font-black text-[var(--text)]", children: [
+                group.label,
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-1 font-normal text-[var(--dim)]", children: [
+                  "\u5171 ",
+                  group.total,
+                  " \u6761",
+                  group.total > group.hits.length ? `\uFF08\u663E\u793A\u524D ${group.hits.length} \u6761\uFF09` : ""
+                ] })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-1 flex flex-col gap-1", children: group.hits.map((hitItem) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "button",
+                {
+                  type: "button",
+                  onClick: hitItem.onPick,
+                  className: "flex min-h-11 w-full flex-col items-start justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)]",
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-sm font-bold", children: hitItem.label }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-xs text-[var(--dim)]", children: hitItem.note })
+                  ]
+                },
+                hitItem.key
+              )) })
+            ] }, group.label)) })
+          }
+        )
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        "div",
+        {
+          role: "group",
+          "aria-label": `\u672C\u5468\u5904\u7406\uFF1A\u672C\u5468\u622A\u6B62 ${headerWeekDue ?? "\u672A\u77E5"}\uFF0C\u5DF2\u6807\u60F3\u8BA2 ${headerMarked ?? "\u672A\u77E5"}\uFF0C\u9884\u5B9A\u4E2D ${headerOrdered ?? "\u672A\u77E5"}\uFF0C\u5F85\u4ED8 ${headerUnpaid ?? "\u672A\u77E5"}`,
+          className: "flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-black text-[var(--text)]", children: "\u672C\u5468\u5904\u7406" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", onClick: () => openTab("releases"), className: "min-h-8 underline underline-offset-2", children: [
+              "\u672C\u5468\u622A\u6B62 ",
+              headerWeekDue ?? "\u2014",
+              " \u672C"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", onClick: () => openTab("releases"), className: "min-h-8 underline underline-offset-2", children: [
+              "\u5DF2\u6807\u60F3\u8BA2 ",
+              headerMarked ?? "\u2014",
+              " \u4E2A"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", onClick: () => openTab("favorites"), className: "min-h-8 underline underline-offset-2", children: [
+              "\u9884\u5B9A\u4E2D ",
+              headerOrdered ?? "\u2014"
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("button", { type: "button", onClick: () => openTab("favorites"), className: "min-h-8 underline underline-offset-2", children: [
+              "\u5F85\u4ED8 ",
+              headerUnpaid ?? "\u2014"
+            ] })
+          ]
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "div",
         {
           role: "tablist",
-          "aria-label": "\u5207\u6362\u63A8\u8350\u5899\u3001\u4E2D\u57CE\u964D\u4EF7\u3001\u8FD1\u671F\u70ED\u7092\u548C\u65B0\u520A",
-          className: "mt-1 flex flex-wrap items-center border-b border-[var(--line)]",
+          "aria-label": "\u5207\u6362\u63A8\u8350\u5899\u3001\u4E2D\u57CE\u964D\u4EF7\u3001\u8FD1\u671F\u70ED\u7092\u3001\u65B0\u520A\u548C\u5DF2\u6536\u85CF",
+          className: "mt-1 flex items-stretch border-b border-[var(--line)]",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               TabButton,
               {
                 label: "\u63A8\u8350\u5899",
@@ -5959,7 +7007,7 @@ function App() {
                 onClick: () => openTab("wall")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               TabButton,
               {
                 label: "\u4E2D\u57CE\u964D\u4EF7",
@@ -5969,7 +7017,7 @@ function App() {
                 onClick: () => openTab("deals")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               TabButton,
               {
                 label: "\u8FD1\u671F\u70ED\u7092",
@@ -5979,26 +7027,7 @@ function App() {
                 onClick: () => openTab("hot")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-              TabButton,
-              {
-                label: "\u65B0\u520A",
-                active: tab === "releases" || tab === "favorites",
-                onPointerDown: prefetchReleases,
-                onClick: () => openTab(lastIssueTab)
-              }
-            )
-          ]
-        }
-      ),
-      (tab === "releases" || tab === "favorites") && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
-        "div",
-        {
-          role: "tablist",
-          "aria-label": "\u65B0\u520A\u89C6\u56FE\uFF1A\u65B0\u520A\u65E5\u5386\u548C\u5DF2\u6536\u85CF",
-          className: "mt-1 flex items-center border-b border-[var(--line)]",
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               TabButton,
               {
                 label: "\u65B0\u520A\u65E5\u5386",
@@ -6008,7 +7037,7 @@ function App() {
                 onClick: () => openTab("releases")
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               TabButton,
               {
                 label: "\u5DF2\u6536\u85CF",
@@ -6021,7 +7050,7 @@ function App() {
           ]
         }
       ),
-      refreshNotice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      refreshNotice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "p",
         {
           role: "status",
@@ -6029,7 +7058,7 @@ function App() {
           children: refreshNotice
         }
       ),
-      visited.has("releases") && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { hidden: tab !== "releases", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      visited.has("releases") && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { hidden: tab !== "releases", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         ReleaseCalendar,
         {
           data: releases.data,
@@ -6041,7 +7070,7 @@ function App() {
           favoriteSeries
         }
       ) }),
-      visited.has("favorites") && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { hidden: tab !== "favorites", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      visited.has("favorites") && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { hidden: tab !== "favorites", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         FavoritesView,
         {
           data: releases.data,
@@ -6052,7 +7081,7 @@ function App() {
           favoriteArtists
         }
       ) }),
-      visited.has("hot") && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { hidden: tab !== "hot", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      visited.has("hot") && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { hidden: tab !== "hot", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         HotComics,
         {
           data: hot.data,
@@ -6064,7 +7093,7 @@ function App() {
           onOpenPrefs: () => setPrefsOpen(true)
         }
       ) }),
-      visited.has("deals") && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { hidden: tab !== "deals", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      visited.has("deals") && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { hidden: tab !== "deals", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         MidtownDeals,
         {
           data: deals.data,
@@ -6076,10 +7105,10 @@ function App() {
           favoriteSeries
         }
       ) }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { hidden: tab !== "wall", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-2 pt-3", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "relative w-full sm:max-w-md", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { hidden: tab !== "wall", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-2 pt-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "relative w-full sm:max-w-md", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "svg",
               {
                 "aria-hidden": "true",
@@ -6090,12 +7119,12 @@ function App() {
                 strokeLinecap: "round",
                 className: "pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--dim)]",
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("circle", { cx: "11", cy: "11", r: "7" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m20 20-3.8-3.8" })
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("circle", { cx: "11", cy: "11", r: "7" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m20 20-3.8-3.8" })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "input",
               {
                 ref: wallSearchRef,
@@ -6107,7 +7136,7 @@ function App() {
                 className: "min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--chip)] pr-9 pl-9 text-sm outline-none focus-visible:border-[var(--text)]"
               }
             ),
-            wallQuery && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            wallQuery && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "button",
@@ -6118,15 +7147,15 @@ function App() {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "/ \u641C\u7D22 \xB7 Esc \u6E05\u7A7A" })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "/ \u641C\u7D22 \xB7 Esc \u6E05\u7A7A" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "nav",
           {
             "aria-label": "\u63A8\u8350\u5899\u7B5B\u9009\u548C\u6392\u5E8F",
             className: "flex flex-wrap items-center gap-2 py-2",
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -6134,13 +7163,14 @@ function App() {
                   onClick: () => {
                     setWallSel({});
                     setWallPrefOnly(false);
+                    setWallHighlight(null);
                     setWallQuery("");
                   },
                   className: `min-h-11 shrink-0 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${!wallHasFilter ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--chip)] text-[var(--text)]"}`,
                   children: "\u5168\u90E8"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -6151,7 +7181,19 @@ function App() {
                   children: "\u53EA\u770B\u547D\u4E2D"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              ["\u6545\u4E8B\u597D", "\u753B\u5F97\u597D", "\u70B9\u5B50\u65B0"].map((tag) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "button",
+                {
+                  type: "button",
+                  "aria-pressed": wallHighlight === tag,
+                  "aria-label": `\u53EA\u770B\u4EAE\u70B9\u6807\u7B7E\uFF1A${tag}`,
+                  onClick: () => setWallHighlight((value) => value === tag ? null : tag),
+                  className: `min-h-11 shrink-0 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${wallHighlight === tag ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--chip)] text-[var(--text)]"}`,
+                  children: tag
+                },
+                tag
+              )),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 FilterButton,
                 {
                   count: wallFilterCount,
@@ -6159,7 +7201,7 @@ function App() {
                   onClear: () => setWallSel({})
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   role: "group",
@@ -6168,7 +7210,7 @@ function App() {
                   children: [
                     { key: "latest", label: "\u6700\u65B0" },
                     { key: "buzz", label: "\u8BA8\u8BBA\u5EA6" }
-                  ].map(({ key, label }) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                  ].map(({ key, label }) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "button",
                     {
                       type: "button",
@@ -6185,7 +7227,7 @@ function App() {
             ]
           }
         ),
-        notice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        notice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "p",
           {
             role: "status",
@@ -6193,21 +7235,21 @@ function App() {
             children: notice
           }
         ),
-        wall.isPending ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u6700\u65B0\u4E00\u671F", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { role: "status", className: "sr-only", children: "\u6B63\u5728\u628A\u5C01\u9762\u6302\u4E0A\u5899\u2026" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SectionHeading, { title: "\u6700\u65B0\u4E00\u671F" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { "aria-hidden": "true", className: "grid w-full max-w-[640px] grid-cols-1 gap-3 @xl:grid-cols-2 sm:gap-4", children: [0, 1].map((slot) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "aspect-[480/738] w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] motion-safe:animate-pulse" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2.5 h-11 w-3/4 rounded-md bg-[var(--surface)] motion-safe:animate-pulse" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-1 h-5 w-1/2 rounded-md bg-[var(--surface)] motion-safe:animate-pulse" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2.5 flex gap-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "h-11 flex-1 rounded-full bg-[var(--surface)] motion-safe:animate-pulse" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "h-11 flex-1 rounded-full bg-[var(--surface)] motion-safe:animate-pulse" })
+        wall.isPending ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u6700\u65B0\u4E00\u671F", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { role: "status", className: "sr-only", children: "\u6B63\u5728\u628A\u5C01\u9762\u6302\u4E0A\u5899\u2026" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SectionHeading, { title: "\u6700\u65B0\u4E00\u671F" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { "aria-hidden": "true", className: "grid w-full max-w-[640px] grid-cols-1 gap-3 @xl:grid-cols-2 sm:gap-4", children: [0, 1].map((slot) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "aspect-[480/738] w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] motion-safe:animate-pulse" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2.5 h-11 w-3/4 rounded-md bg-[var(--surface)] motion-safe:animate-pulse" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-1 h-5 w-1/2 rounded-md bg-[var(--surface)] motion-safe:animate-pulse" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2.5 flex gap-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "h-11 flex-1 rounded-full bg-[var(--surface)] motion-safe:animate-pulse" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "h-11 flex-1 rounded-full bg-[var(--surface)] motion-safe:animate-pulse" })
             ] })
           ] }, slot)) })
-        ] }) : wall.error && items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u5899\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ] }) : wall.error && items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u5899\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -6216,24 +7258,24 @@ function App() {
               children: "\u91CD\u65B0\u52A0\u8F7D"
             }
           )
-        ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "py-16 text-center text-sm text-[var(--dim)]", children: "\u5899\u4E0A\u8FD8\u6CA1\u6709\u6F2B\u753B\uFF1B\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u4E0A\u7B2C\u4E00\u671F\u3002" }) : !wallHasFilter && sortMode === "latest" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u6700\u65B0\u4E00\u671F", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "py-16 text-center text-sm text-[var(--dim)]", children: "\u5899\u4E0A\u8FD8\u6CA1\u6709\u6F2B\u753B\uFF1B\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u4E0A\u7B2C\u4E00\u671F\u3002" }) : !wallHasFilter && sortMode === "latest" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u6700\u65B0\u4E00\u671F", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               SectionHeading,
               {
                 title: "\u6700\u65B0\u4E00\u671F",
                 aside: latestDate ? formatDateFull(latestDate) : void 0
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "grid w-full max-w-[640px] grid-cols-1 gap-3 @xl:grid-cols-2 sm:gap-4", children: heroItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ComicCard, { size: "hero", ...cardProps(comic) }, comic.id)) })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid w-full max-w-[640px] grid-cols-1 gap-3 @xl:grid-cols-2 sm:gap-4", children: heroItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ComicCard, { size: "hero", ...cardProps(comic) }, comic.id)) })
           ] }),
-          archiveItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u5F80\u671F\u63A8\u8350", className: "mt-8", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SectionHeading, { title: "\u5F80\u671F", aside: `\u5171 ${archiveItems.length} \u90E8` }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "grid grid-cols-2 gap-3 @xl:grid-cols-4 sm:gap-4", children: archiveItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ComicCard, { size: "small", ...cardProps(comic) }, comic.id)) })
+          archiveItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u5F80\u671F\u63A8\u8350", className: "mt-8", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SectionHeading, { title: "\u5F80\u671F", aside: `\u5171 ${archiveItems.length} \u90E8` }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid grid-cols-2 gap-3 @xl:grid-cols-4 sm:gap-4", children: archiveItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ComicCard, { size: "small", ...cardProps(comic) }, comic.id)) })
           ] })
-        ] }) : sortedItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: wallPrefOnly && prefCount === 0 ? "\u8FD8\u6CA1\u9009\u504F\u597D\u3002\u70B9\u4E0A\u9762\u300C\u6211\u7684\u504F\u597D\u300D\uFF0C\u9009\u51E0\u4E2A\u559C\u6B22\u7684\u89D2\u8272\u3001\u753B\u5E08\u6216\u7CFB\u5217\uFF0C\u4ED6\u4EEC\u7684\u4E66\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" : "\u6CA1\u6709\u7B26\u5408\u73B0\u5728\u7B5B\u9009\u7684\u4E66\u3002" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ] }) : sortedItems.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: wallPrefOnly && prefCount === 0 ? "\u8FD8\u6CA1\u9009\u504F\u597D\u3002\u70B9\u4E0A\u9762\u300C\u6211\u7684\u504F\u597D\u300D\uFF0C\u9009\u51E0\u4E2A\u559C\u6B22\u7684\u89D2\u8272\u3001\u753B\u5E08\u6216\u7CFB\u5217\uFF0C\u4ED6\u4EEC\u7684\u4E66\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" : "\u6CA1\u6709\u7B26\u5408\u73B0\u5728\u7B5B\u9009\u7684\u4E66\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -6246,11 +7288,12 @@ function App() {
               children: "\u6E05\u9664\u7B5B\u9009\uFF0C\u770B\u5168\u90E8"
             }
           )
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("section", { "aria-label": "\u7B5B\u9009\u7ED3\u679C", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-4 sm:gap-4", children: sortedItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ComicCard, { size: "medium", ...cardProps(comic) }, comic.id)) }) })
-      ] })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("section", { "aria-label": "\u7B5B\u9009\u7ED3\u679C", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-4 sm:gap-4", children: sortedItems.map((comic) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ComicCard, { size: "medium", ...cardProps(comic) }, comic.id)) }) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TokenEstimateFooter, {})
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(BackToTop, { tab }),
-    selected && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(BackToTop, { tab }),
+    selected && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       ComicDetail,
       {
         comic: selected,
@@ -6261,7 +7304,7 @@ function App() {
         onToggleArtist: (artist) => togglePreference("artists", artist)
       }
     ),
-    wallFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    wallFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       FilterSheet,
       {
         title: "\u7B5B\u9009\u63A8\u8350\u5899",
@@ -6309,7 +7352,7 @@ function App() {
         onClose: () => setWallFilterOpen(false)
       }
     ),
-    prefsOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    prefsOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       PreferenceSheet,
       {
         prefs,
@@ -6329,13 +7372,13 @@ function App() {
         }
       }
     ),
-    keySeries !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SeriesKeySheet, { series: keySeries, onClose: () => setKeySeries(null) })
+    keySeries !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SeriesKeySheet, { series: keySeries, onClose: () => setKeySeries(null) })
   ] });
 }
 function BackToTop({ tab }) {
-  const [visible, setVisible] = (0, import_react3.useState)(false);
-  const scrollerRef = (0, import_react3.useRef)(null);
-  (0, import_react3.useEffect)(() => {
+  const [visible, setVisible] = (0, import_react4.useState)(false);
+  const scrollerRef = (0, import_react4.useRef)(null);
+  (0, import_react4.useEffect)(() => {
     let ticking = false;
     let pending = null;
     const pageScroller = (target) => {
@@ -6379,7 +7422,7 @@ function BackToTop({ tab }) {
     };
   }, [tab]);
   if (!visible) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "button",
     {
       type: "button",
@@ -6393,7 +7436,7 @@ function BackToTop({ tab }) {
         window.scrollTo({ top: 0, behavior });
       },
       className: "fixed right-4 bottom-safe-offset-6 z-40 flex h-12 w-12 items-center justify-center rounded-full border border-[var(--ink)] bg-[var(--chip)] text-[var(--text)] shadow-[3px_3px_0_0_var(--shadow)] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_var(--shadow)]",
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "svg",
         {
           "aria-hidden": "true",
@@ -6405,8 +7448,8 @@ function BackToTop({ tab }) {
           strokeLinejoin: "round",
           className: "h-6 w-6",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 19V5" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m5 12 7-7 7 7" })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M12 19V5" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m5 12 7-7 7 7" })
           ]
         }
       )
@@ -6420,7 +7463,7 @@ function TabButton({
   onClick,
   onPointerDown
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "button",
     {
       type: "button",
@@ -6428,13 +7471,13 @@ function TabButton({
       "aria-selected": active,
       onPointerDown,
       onClick,
-      className: `-mb-px flex min-h-10 items-center gap-1.5 border-b-2 px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${active ? "border-[var(--text)] text-[var(--text)]" : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"}`,
+      className: `-mb-px flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[13px] ${active ? "border-[var(--text)] text-[var(--text)]" : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"}`,
       children: [
         label,
-        count !== void 0 && count > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        count !== void 0 && count > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "span",
           {
-            className: `inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs tabular-nums ${active ? "bg-[var(--text)] text-[var(--bg)]" : "bg-[var(--bg)] text-[var(--dim)]"}`,
+            className: `inline-flex h-4 min-w-4 items-center justify-center rounded px-0.5 text-[10px] tabular-nums sm:h-5 sm:min-w-5 sm:px-1 sm:text-xs ${active ? "bg-[var(--text)] text-[var(--bg)]" : "bg-[var(--bg)] text-[var(--dim)]"}`,
             children: count
           }
         )
@@ -6487,7 +7530,7 @@ function focStatus(item) {
 function FocStatusLabel({ item }) {
   const status = focStatus(item);
   if (status.tone === "critical" || status.tone === "warn") {
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "span",
       {
         className: "rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap text-white tabular-nums",
@@ -6499,7 +7542,7 @@ function FocStatusLabel({ item }) {
     );
   }
   if (status.tone === "soon") {
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "span",
       {
         className: "rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums",
@@ -6511,7 +7554,7 @@ function FocStatusLabel({ item }) {
       }
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "span",
     {
       className: status.tone === "open" ? "font-bold whitespace-nowrap text-[var(--text)] tabular-nums" : "whitespace-nowrap text-[var(--dim)]",
@@ -6526,28 +7569,28 @@ function BuzzDetails({
   checkedAt,
   color
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("details", { className: "mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("details", { className: "mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "summary",
       {
         "aria-label": `\u8BA8\u8BBA\u5EA6 ${score}\uFF0C${label}\uFF0C\u70B9\u5F00\u770B\u4F9D\u636E`,
         className: "flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-base", children: "\u8BA8\u8BBA\u5EA6" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: score }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-sm font-bold", children: label }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u8FD1 14 \u5929" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-xs font-bold text-[var(--dim)]", children: "\u4F9D\u636E \u203A" })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-base", children: "\u8BA8\u8BBA\u5EA6" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: score }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-sm font-bold", children: label }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u8FD1 14 \u5929" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-xs font-bold text-[var(--dim)]", children: "\u4F9D\u636E \u203A" })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "pb-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "pb-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "div",
         {
           "aria-hidden": "true",
           className: "h-2 overflow-hidden rounded-full border border-[var(--line)] bg-[var(--chip)]",
-          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "div",
             {
               className: "h-full",
@@ -6556,8 +7599,8 @@ function BuzzDetails({
           )
         }
       ),
-      basis && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 text-sm leading-relaxed", children: basis }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 text-xs text-[var(--dim)] tabular-nums", children: [
+      basis && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 text-sm leading-relaxed", children: basis }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 text-xs text-[var(--dim)] tabular-nums", children: [
         "\u8BA8\u8BBA\u5EA6\u53EA\u770B\u8FD1 14 \u5929\u8BBA\u575B/\u793E\u5A92/\u7F51\u7AD9\u7684\u8BA8\u8BBA",
         checkedAt ? `\uFF0C\u67E5\u4E8E ${formatDateYMD(checkedAt)}` : "",
         "\uFF0C\u662F\u4F30\u7B97\u3002"
@@ -6578,40 +7621,40 @@ var APPRECIATION_DIMENSIONS = [
 ];
 function AppreciationDetails({ item }) {
   if (item.appreciation_score === null || !item.appreciation_label) {
-    return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-3 text-xs text-[var(--dim)]", children: item.appreciation_in_batch ? "\u5DF2\u751F\u6210\u5347\u503C\u8BC4\u4F30\u5F85\u529E\uFF0C\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u5904\u7406\u3002" : item.appreciation_pending ? "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u5DF2\u6807\u60F3\u9884\u5B9A\u6216 FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\u4F18\u5148\u8BC4\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30\u3002" : "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\uFF0C\u8FD9\u672C\u4E34\u8FD1\u622A\u6B62\u65F6\u518D\u8BC4\uFF1B\u6807\u4E86\u60F3\u9884\u5B9A\u4F1A\u4F18\u5148\u8BC4\u3002" });
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-3 text-xs text-[var(--dim)]", children: item.appreciation_in_batch ? "\u5DF2\u751F\u6210\u5347\u503C\u8BC4\u4F30\u5F85\u529E\uFF0C\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u5904\u7406\u3002" : item.appreciation_pending ? "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u5DF2\u6807\u60F3\u9884\u5B9A\u6216 FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\u4F18\u5148\u8BC4\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30\u3002" : "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\uFF0C\u8FD9\u672C\u4E34\u8FD1\u622A\u6B62\u65F6\u518D\u8BC4\uFF1B\u6807\u4E86\u60F3\u9884\u5B9A\u4F1A\u4F18\u5148\u8BC4\u3002" });
   }
   const score = item.appreciation_score;
   const dimensions = item.appreciation_dimensions;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("details", { className: "mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("details", { className: "mt-4 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "summary",
         {
           "aria-label": `\u5347\u503C\u6F5C\u529B ${item.appreciation_label}\uFF0C${score} \u5206\uFF0C\u70B9\u5F00\u770B${dimensions ? "\u4E94\u7EF4\u5EA6\u62C6\u89E3" : "\u4F9D\u636E"}`,
           className: "flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "span",
               {
                 className: "inline-flex",
                 style: { color: "var(--appreciation)" },
-                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, { className: "h-5 w-5" })
+                children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, { className: "h-5 w-5" })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-base", children: "\u5347\u503C\u6F5C\u529B" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: score }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-sm font-bold", children: item.appreciation_label }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-xs font-bold text-[var(--dim)]", children: dimensions ? "\u4E94\u7EF4\u5EA6\u62C6\u89E3 \u203A" : "\u4F9D\u636E \u203A" })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-base", children: "\u5347\u503C\u6F5C\u529B" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: score }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-sm font-bold", children: item.appreciation_label }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-xs font-bold text-[var(--dim)]", children: dimensions ? "\u4E94\u7EF4\u5EA6\u62C6\u89E3 \u203A" : "\u4F9D\u636E \u203A" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "pb-4", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "pb-4", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
             "aria-hidden": "true",
             className: "h-2 overflow-hidden rounded-full border border-[var(--line)] bg-[var(--chip)]",
-            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "div",
               {
                 className: "h-full",
@@ -6623,27 +7666,27 @@ function AppreciationDetails({ item }) {
             )
           }
         ),
-        item.appreciation_basis && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 text-sm leading-relaxed", children: item.appreciation_basis }),
-        dimensions ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "mt-3 flex flex-col gap-2.5", children: APPRECIATION_DIMENSIONS.map(({ key, label, hint }) => {
+        item.appreciation_basis && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 text-sm leading-relaxed", children: item.appreciation_basis }),
+        dimensions ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "mt-3 flex flex-col gap-2.5", children: APPRECIATION_DIMENSIONS.map(({ key, label, hint }) => {
           const dimension = dimensions[key];
-          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("li", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex flex-wrap items-baseline gap-x-1.5 text-sm", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: label }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: hint }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "ml-auto font-bold tabular-nums", children: [
+          return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("li", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex flex-wrap items-baseline gap-x-1.5 text-sm", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: label }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: hint }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-auto font-bold tabular-nums", children: [
                 dimension.score,
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-xs font-normal text-[var(--dim)]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-xs font-normal text-[var(--dim)]", children: [
                   " ",
                   "/ 20"
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "div",
               {
                 "aria-hidden": "true",
                 className: "mt-1 h-1.5 overflow-hidden rounded-full border border-[var(--line)] bg-[var(--chip)]",
-                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "div",
                   {
                     className: "h-full",
@@ -6656,20 +7699,20 @@ function AppreciationDetails({ item }) {
                 )
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: dimension.basis })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: dimension.basis })
           ] }, key);
-        }) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: "\u4E94\u7EF4\u5EA6\u62C6\u89E3\u5F85\u91CD\u8BC4\uFF0C\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 text-xs text-[var(--dim)] tabular-nums", children: [
+        }) }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 text-xs text-[var(--dim)]", children: "\u4E94\u7EF4\u5EA6\u62C6\u89E3\u5F85\u91CD\u8BC4\uFF0C\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 text-xs text-[var(--dim)] tabular-nums", children: [
           "\u4E94\u7EF4\u5EA6\u5404 20 \u5206\uFF1A\u8BDD\u9898\u8BA8\u8BBA\u3001\u5C01\u9762\u753B\u5E08\u3001\u753B\u9762\u672C\u8EAB\u3001\u5173\u952E\u6027\u3001\u7CFB\u5217/\u89D2\u8272\u70ED\u5EA6\uFF1B\u6FC0\u52B1\u6BD4\u4F8B\u4E0D\u8BA1\u5206\uFF0C\u53EA\u4F5C\u4FE1\u606F\u5C55\u793A",
           item.appreciation_checked_at ? `\uFF0C\u8BC4\u4E8E ${formatDateYMD(item.appreciation_checked_at)}` : "",
           "\uFF0C\u662F\u4F30\u7B97\u3002\u53D8\u4F53\u753B\u5ECA\u91CC\u6BCF\u5F20\u5C01\u9762\u53E6\u6709\u5355\u5F20\u6F5C\u529B\u3002"
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: "\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u662F\u6295\u8D44\u5EFA\u8BAE\uFF0C\u6F2B\u753B\u5347\u503C\u4E0D\u786E\u5B9A\u6027\u9AD8\u3002" })
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: "\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u662F\u6295\u8D44\u5EFA\u8BAE\uFF0C\u6F2B\u753B\u5347\u503C\u4E0D\u786E\u5B9A\u6027\u9AD8\u3002" })
   ] });
 }
-var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
+var ReleaseCalendar = (0, import_react4.memo)(function ReleaseCalendar2({
   data,
   loading,
   error,
@@ -6678,20 +7721,20 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
   favoriteArtists,
   favoriteSeries
 }) {
-  const [calSel, setCalSel] = (0, import_react3.useState)({});
-  const [calFilterOpen, setCalFilterOpen] = (0, import_react3.useState)(false);
-  const [view, setView] = (0, import_react3.useState)("foc");
-  const [calSort, setCalSort] = (0, import_react3.useState)(
+  const [calSel, setCalSel] = (0, import_react4.useState)({});
+  const [calFilterOpen, setCalFilterOpen] = (0, import_react4.useState)(false);
+  const [view, setView] = (0, import_react4.useState)("foc");
+  const [calSort, setCalSort] = (0, import_react4.useState)(
     "date"
   );
-  const [selectedId, setSelectedId] = (0, import_react3.useState)(null);
-  const [spendOpen, setSpendOpen] = (0, import_react3.useState)(false);
-  const [summaryOpen, setSummaryOpen] = (0, import_react3.useState)(false);
-  const [showFar, setShowFar] = (0, import_react3.useState)(false);
-  const [limitState, setLimitState] = (0, import_react3.useState)({ key: "", limit: 24 });
+  const [selectedId, setSelectedId] = (0, import_react4.useState)(null);
+  const [spendOpen, setSpendOpen] = (0, import_react4.useState)(false);
+  const [summaryOpen, setSummaryOpen] = (0, import_react4.useState)(false);
+  const [showFar, setShowFar] = (0, import_react4.useState)(false);
+  const [limitState, setLimitState] = (0, import_react4.useState)({ key: "", limit: 24 });
   const limitKey = `${view}|${calSort}|${showFar}|${JSON.stringify(calSel)}`;
   const renderLimit = limitState.key === limitKey ? limitState.limit : 24;
-  const showMore = (0, import_react3.useCallback)(() => {
+  const showMore = (0, import_react4.useCallback)(() => {
     setLimitState((prev) => ({
       key: limitKey,
       limit: (prev.key === limitKey ? prev.limit : 24) + 24
@@ -6777,6 +7820,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
   const spendUnpricedCount = spendEntries.filter(
     (entry) => (entry.inWeek || entry.inMonth) && entry.priceCents === null
   ).length;
+  const preorderShareList = preorderShareListData(
+    visible.flatMap(
+      (item) => markedVariants(item).map((variant) => ({ item, variant }))
+    )
+  );
   const calFilterCount = filterCount(calSel);
   const preorderOnly = (calSel.preorder ?? []).includes("want");
   const appreciationSel = calSel.appreciation ?? [];
@@ -6847,8 +7895,8 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
   const shownSorted = scoreSorted.slice(0, renderLimit);
   const shownCount = calSort !== "date" ? shownSorted.length : shownGroups.reduce((sum, group) => sum + group.shown.length, 0);
   const remainingCount = pool.length - shownCount;
-  const sentinelRef = (0, import_react3.useRef)(null);
-  (0, import_react3.useEffect)(() => {
+  const sentinelRef = (0, import_react4.useRef)(null);
+  (0, import_react4.useEffect)(() => {
     const el = sentinelRef.current;
     if (!el || remainingCount <= 0) return;
     const observer = new IntersectionObserver(
@@ -6860,11 +7908,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
     observer.observe(el);
     return () => observer.disconnect();
   }, [remainingCount, showMore]);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u65B0\u520A\u65E5\u5386", className: "pt-2", children: [
-    !hasPrefs && !loading && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "pt-1 text-xs text-[var(--dim)]", children: "\u8FD8\u6CA1\u9009\u504F\u597D\uFF0C\u5148\u663E\u793A\u5168\u90E8\u3002\u65E5\u5386\u6309\u504F\u597D\u89D2\u8272\u3001\u504F\u597D\u753B\u5E08\u548C\u504F\u597D\u7CFB\u5217\u8865\u4E66\uFF0C\u70B9\u4E0A\u9762\u300C\u6211\u7684\u504F\u597D\u300D\u9009\u51E0\u4E2A\u3002" }),
-    loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u63A5\u4E0B\u6765\u6709\u4EC0\u4E48\u65B0\u520A\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u65B0\u520A\u65E5\u5386\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u65B0\u520A\u65E5\u5386", className: "pt-2", children: [
+    !hasPrefs && !loading && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "pt-1 text-xs text-[var(--dim)]", children: "\u8FD8\u6CA1\u9009\u504F\u597D\uFF0C\u5148\u663E\u793A\u5168\u90E8\u3002\u65E5\u5386\u6309\u504F\u597D\u89D2\u8272\u3001\u504F\u597D\u753B\u5E08\u548C\u504F\u597D\u7CFB\u5217\u8865\u4E66\uFF0C\u70B9\u4E0A\u9762\u300C\u6211\u7684\u504F\u597D\u300D\u9009\u51E0\u4E2A\u3002" }),
+    loading ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u63A5\u4E0B\u6765\u6709\u4EC0\u4E48\u65B0\u520A\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u65B0\u520A\u65E5\u5386\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -6873,14 +7921,14 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           children: "\u91CD\u65B0\u52A0\u8F7D"
         }
       )
-    ] }) : visible.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "py-16 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: allItems.length === 0 ? "\u65E5\u5386\u4E0A\u8FD8\u6CA1\u6709\u65B0\u520A\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" : hasPrefs ? closedMarkedCount > 0 ? `\u65E5\u5386\u91CC\u6682\u65F6\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u504F\u597D\u65B0\u520A\uFF1B\u53E6\u6709 ${closedMarkedCount} \u672C\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u201C\u60F3\u9884\u5B9A\u201D\u4E0D\u518D\u663E\u793A\u5728\u65E5\u5386\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u68C0\u67E5\u65B0\u520A\u3002` : "\u4F60\u504F\u597D\u7684\u89D2\u8272\u548C\u753B\u5E08\u8FD1\u671F\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u65B0\u520A\uFF08\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u4E0D\u518D\u663E\u793A\uFF09\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" : `\u65E5\u5386\u91CC\u6682\u65F6\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u65B0\u520A\uFF08\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u4E0D\u518D\u663E\u793A\uFF09\u3002${closedMarkedCount > 0 ? `\u53E6\u6709 ${closedMarkedCount} \u672C\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u201C\u60F3\u9884\u5B9A\u201D\u4E0D\u5360\u65E5\u5386\u3002` : ""}\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\u65B0\u520A\u3002` }) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-center gap-2 py-1", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+    ] }) : visible.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "py-16 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: allItems.length === 0 ? "\u65E5\u5386\u4E0A\u8FD8\u6CA1\u6709\u65B0\u520A\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" : hasPrefs ? closedMarkedCount > 0 ? `\u65E5\u5386\u91CC\u6682\u65F6\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u504F\u597D\u65B0\u520A\uFF1B\u53E6\u6709 ${closedMarkedCount} \u672C\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u201C\u60F3\u9884\u5B9A\u201D\u4E0D\u518D\u663E\u793A\u5728\u65E5\u5386\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u68C0\u67E5\u65B0\u520A\u3002` : "\u4F60\u504F\u597D\u7684\u89D2\u8272\u548C\u753B\u5E08\u8FD1\u671F\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u65B0\u520A\uFF08\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u4E0D\u518D\u663E\u793A\uFF09\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" : `\u65E5\u5386\u91CC\u6682\u65F6\u6CA1\u6709\u8FD8\u80FD\u9884\u5B9A\u7684\u65B0\u520A\uFF08\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u4E0D\u518D\u663E\u793A\uFF09\u3002${closedMarkedCount > 0 ? `\u53E6\u6709 ${closedMarkedCount} \u672C\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u201C\u60F3\u9884\u5B9A\u201D\u4E0D\u5360\u65E5\u5386\u3002` : ""}\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u81EA\u52A8\u8865\u65B0\u520A\u3002` }) }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-center gap-2 py-1", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
               "\u672C\u5468\u622A\u6B62",
               " ",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "font-display text-sm",
@@ -6891,11 +7939,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
               "\u5DF2\u6807",
               " ",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "font-display text-sm",
@@ -6906,11 +7954,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
               "\u6F5C\u529B\u9AD8",
               " ",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "font-display text-sm",
@@ -6922,7 +7970,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
               )
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -6932,7 +7980,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
               className: "ml-auto flex min-h-11 shrink-0 items-center gap-0.5 px-1 text-xs font-bold text-[var(--dim)]",
               children: [
                 summaryOpen ? "\u6536\u8D77" : "\u66F4\u591A",
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "svg",
                   {
                     "aria-hidden": "true",
@@ -6943,18 +7991,18 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                     strokeLinecap: "round",
                     strokeLinejoin: "round",
                     className: `h-3.5 w-3.5 transition-transform ${summaryOpen ? "rotate-180" : ""}`,
-                    children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m6 9 6 6 6-6" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m6 9 6 6 6-6" })
                   }
                 )
               ]
             }
           )
         ] }),
-        summaryOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "border-t border-[var(--line)]", children: [
-          nextIssueUnmarkedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
+        summaryOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "border-t border-[var(--line)]", children: [
+          nextIssueUnmarkedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
             "\u4F60\u6807\u8FC7\u7684\u7CFB\u5217\uFF0C\u4E0B\u4E00\u671F\u672A\u6807",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "span",
               {
                 className: "font-display text-sm",
@@ -6965,10 +8013,10 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
             " ",
             "\u672C\uFF0C\u5361\u7247\u4E0A\u6709\u300C\u4F60\u6807\u8FC7\u4E0A\u4E00\u671F\u300D\uFF0C\u522B\u6F0F\u671F"
           ] }),
-          appreciationStatus?.running ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
+          appreciationStatus?.running ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
             "\u5347\u503C\u8BC4\u4F30\u5F85\u529E\u5DF2\u751F\u6210 \xB7 \u5DF2\u8BC4",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "span",
               {
                 className: "font-display text-sm",
@@ -6982,19 +8030,19 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
             ),
             " ",
             "\u672C\uFF0C\u7B49\u5F85 DSH \u52A9\u624B\u5904\u7406"
-          ] }) : appreciationDueCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
+          ] }) : appreciationDueCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
             "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4 ",
             appreciationDueCount,
             " ",
             "\u672C\uFF08\u5DF2\u6807\u60F3\u9884\u5B9A + FOC 14 \u5929\u5185\u672A\u622A\u6B62\uFF09\uFF0C\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30"
-          ] }) : appreciationDeferredCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
+          ] }) : appreciationDeferredCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]", children: [
             "\u5347\u503C\u6F5C\u529B\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\uFF0C\u5176\u4F59",
             " ",
             appreciationDeferredCount,
             " \u672C\u4E34\u8FD1\u622A\u6B62\u65F6\u518D\u8BC4"
           ] }) : null,
-          markedTotal === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] sm:text-[13px]", children: "\u6807\u4E86\u60F3\u9884\u5B9A\u7684\u53D8\u4F53\u540E\uFF0C\u8FD9\u91CC\u4F1A\u6309\u4EF7\u683C\u7B97\u9884\u8BA1\u82B1\u8D39\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          markedTotal === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "border-t border-[var(--line)] py-2 text-xs text-[var(--dim)] sm:text-[13px]", children: "\u6807\u4E86\u60F3\u9884\u5B9A\u7684\u53D8\u4F53\u540E\uFF0C\u8FD9\u91CC\u4F1A\u6309\u4EF7\u683C\u7B97\u9884\u8BA1\u82B1\u8D39\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "button",
               {
                 type: "button",
@@ -7003,11 +8051,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                 onClick: () => setSpendOpen(!spendOpen),
                 className: "flex min-h-11 w-full flex-wrap items-center gap-x-1.5 border-t border-[var(--line)] py-2 text-left text-xs whitespace-nowrap text-[var(--dim)] tabular-nums sm:text-[13px]",
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u9884\u8BA1\u82B1\u8D39" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u9884\u8BA1\u82B1\u8D39" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
                     "\u672C\u5468",
                     " ",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "font-display text-sm",
@@ -7016,11 +8064,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
                     "\u672C\u6708",
                     " ",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "font-display text-sm",
@@ -7029,19 +8077,19 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                       }
                     )
                   ] }),
-                  spendUnpricedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+                  spendUnpricedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
                     "\uFF08",
                     spendUnpricedCount,
                     " \u4E2A\u672A\u5B9A\u4EF7\uFF09"
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                     "span",
                     {
                       className: "ml-auto inline-flex items-center gap-0.5 font-bold",
                       style: { color: "var(--preorder-soft-text)" },
                       children: [
                         "\u660E\u7EC6",
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                           "svg",
                           {
                             "aria-hidden": "true",
@@ -7052,7 +8100,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                             strokeLinecap: "round",
                             strokeLinejoin: "round",
                             className: `h-3.5 w-3.5 transition-transform ${spendOpen ? "rotate-180" : ""}`,
-                            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m6 9 6 6 6-6" })
+                            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m6 9 6 6 6-6" })
                           }
                         )
                       ]
@@ -7061,15 +8109,15 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                 ]
               }
             ),
-            spendOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "border-t border-[var(--line)] pb-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("ul", { className: "divide-y divide-[var(--line)]", children: spendEntries.map((entry) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            spendOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "border-t border-[var(--line)] pb-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "divide-y divide-[var(--line)]", children: spendEntries.map((entry) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "li",
                 {
                   className: "flex items-start justify-between gap-3 py-2",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "truncate text-[13px] font-bold", children: entry.title }),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "truncate text-[13px] font-bold", children: entry.title }),
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: [
                         entry.variantName,
                         entry.artist ? `\uFF08${entry.artist}\uFF09` : "",
                         " \xB7",
@@ -7077,10 +8125,10 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                         entry.focDate ? `\u622A\u6B62 ${formatDate(entry.focDate)}` : "\u622A\u6B62\u672A\u516C\u5E03"
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex shrink-0 flex-col items-end gap-1", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-[13px] font-bold tabular-nums", children: entry.priceCents === null ? "\u672A\u5B9A\u4EF7" : formatUsd(entry.priceCents) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "flex gap-1", children: [
-                        entry.inWeek && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex shrink-0 flex-col items-end gap-1", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[13px] font-bold tabular-nums", children: entry.priceCents === null ? "\u672A\u5B9A\u4EF7" : formatUsd(entry.priceCents) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "flex gap-1", children: [
+                        entry.inWeek && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                           "span",
                           {
                             className: "rounded-md px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap",
@@ -7091,15 +8139,15 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                             children: "\u672C\u5468"
                           }
                         ),
-                        entry.inMonth && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]", children: "\u672C\u6708" }),
-                        !entry.focDate && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]", children: "\u622A\u6B62\u672A\u516C\u5E03" })
+                        entry.inMonth && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]", children: "\u672C\u6708" }),
+                        !entry.focDate && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dim)]", children: "\u622A\u6B62\u672A\u516C\u5E03" })
                       ] })
                     ] })
                   ]
                 },
                 entry.key
               )) }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "pt-1.5 text-xs text-[var(--dim)] tabular-nums", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "pt-1.5 text-xs text-[var(--dim)] tabular-nums", children: [
                 "\u672C\u5468\u5408\u8BA1 ",
                 formatUsd(spendWeekCents),
                 " \xB7 \u672C\u6708\u5408\u8BA1",
@@ -7112,10 +8160,20 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           ] })
         ] })
       ] }),
-      closedMarkedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex w-full items-center pt-2 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
+      preorderShareList && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-wrap items-center gap-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          ShareListButton,
+          {
+            data: preorderShareList,
+            label: `\u751F\u6210\u60F3\u8BA2\u5408\u96C6\u56FE\uFF08${preorderShareList.items.length} \u4E2A\uFF09`
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CopyPreorderListButton, { items: preorderShareList.items })
+      ] }),
+      closedMarkedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex w-full items-center pt-2 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
         "\u53E6\u6709",
         " ",
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "span",
           {
             className: "font-display mx-1 text-sm",
@@ -7126,7 +8184,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
         " ",
         "\u672C\u5DF2\u622A\u6B62\u9884\u5B9A\u7684\u201C\u60F3\u9884\u5B9A\u201D\u661F\u6807\u4E0D\u518D\u5360\u65E5\u5386\uFF1B\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A\u4F1A\u7559\u5728\u300C\u5DF2\u6536\u85CF\u300D\u3002"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "div",
         {
           role: "group",
@@ -7137,7 +8195,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
             ["release", "\u6309\u53D1\u552E"]
           ].map(([key, label]) => {
             const active = view === key;
-            return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "button",
@@ -7151,7 +8209,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "div",
         {
           role: "group",
@@ -7163,7 +8221,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
               ["appreciation", "\u6309\u5347\u503C\u6F5C\u529B"]
             ].map(([key, label]) => {
               const active = calSort === key;
-              return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -7172,12 +8230,12 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                   onClick: () => setCalSort(active ? "date" : key),
                   className: `flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${active ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--chip)] text-[var(--text)]"}`,
                   children: [
-                    key === "appreciation" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                    key === "appreciation" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "inline-flex",
                         style: active ? void 0 : { color: "var(--appreciation)" },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, {})
+                        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, {})
                       }
                     ),
                     label
@@ -7186,7 +8244,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
                 key
               );
             }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               FilterButton,
               {
                 count: calFilterCount,
@@ -7197,8 +8255,8 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           ]
         }
       ),
-      view === "foc" && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "pt-1.5 text-xs text-[var(--dim)]", children: "\u5E97\u91CC\u6BCF\u5468\u65E5\u622A\u6B62\u9884\u5B9A\uFF0C\u8FC7\u4E86\u53EA\u80FD\u7B49\u53D1\u552E\u65E5\u5230\u5E97\u78B0\u8FD0\u6C14\u3002" }),
-      !filtering && hiddenFarCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      view === "foc" && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "pt-1.5 text-xs text-[var(--dim)]", children: "\u5E97\u91CC\u6BCF\u5468\u65E5\u622A\u6B62\u9884\u5B9A\uFF0C\u8FC7\u4E86\u53EA\u80FD\u7B49\u53D1\u552E\u65E5\u5230\u5E97\u78B0\u8FD0\u6C14\u3002" }),
+      !filtering && hiddenFarCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -7209,7 +8267,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           children: showFar ? `\u5DF2\u5C55\u5F00\u5168\u90E8\uFF08\u542B\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\uFF09\uFF0C\u70B9\u8FD9\u91CC\u6536\u8D77\u53EA\u770B\u9ED8\u8BA4\u7A97\u53E3\uFF08\u4E24\u5468\u5185 + \u5DF2\u6807/\u4E0B\u4E00\u671F\uFF09\u3002` : view === "foc" ? `\u9ED8\u8BA4\u53EA\u770B\u672A\u6765 14 \u5929\u5185\u622A\u6B62 + \u4F60\u6807\u7684\u60F3\u9884\u5B9A + \u4F60\u6807\u8FC7\u7CFB\u5217\u7684\u4E0B\u4E00\u671F\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u6536\u5728\u5E95\u90E8\uFF0C\u70B9\u8FD9\u91CC\u5C55\u5F00\u3002` : `\u9ED8\u8BA4\u53EA\u770B\u672A\u6765 14 \u5929\u5185\u53D1\u552E + \u4F60\u6807\u7684\u60F3\u9884\u5B9A + \u4F60\u6807\u8FC7\u7CFB\u5217\u7684\u4E0B\u4E00\u671F\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u6536\u5728\u5E95\u90E8\uFF0C\u70B9\u8FD9\u91CC\u5C55\u5F00\u3002`
         }
       ),
-      calFilterCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { role: "status", className: "pt-1.5 text-xs text-[var(--dim)]", children: [
+      calFilterCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { role: "status", className: "pt-1.5 text-xs text-[var(--dim)]", children: [
         "\u53EA\u770B\uFF1A",
         [
           ...preorderOnly ? ["\u60F3\u9884\u5B9A"] : [],
@@ -7222,11 +8280,11 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
         filtered.length,
         " \u672C\uFF0C\u7B5B\u9009\u65F6\u663E\u793A\u5168\u90E8\u65F6\u95F4\uFF0C\u4E0D\u53D7\u4E24\u5468\u7A97\u53E3\u9650\u5236\uFF09"
       ] }),
-      pool.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: filtered.length > 0 ? view === "foc" ? `\u672A\u6765 14 \u5929\u5185\u6CA1\u6709\u622A\u6B62\u7684\u65B0\u520A\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u5DF2\u6536\u8D77\uFF0C\u70B9\u4E0B\u9762\u5C55\u5F00\u3002` : `\u672A\u6765 14 \u5929\u5185\u6CA1\u6709\u53D1\u552E\u7684\u65B0\u520A\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u5DF2\u6536\u8D77\uFF0C\u70B9\u4E0B\u9762\u5C55\u5F00\u3002` : preorderOnly && visible.every((item) => preorderCount(item) === 0) ? "\u8FD8\u6CA1\u6807\u60F3\u9884\u5B9A\u7684\u53D8\u4F53\u3002\u70B9\u5F00\u4E00\u672C\u4E66\uFF0C\u5728\u5C01\u9762\u753B\u5ECA\u91CC\u70B9\u661F\u6807\u3002" : appreciationMin !== null && visible.every(
+      pool.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: filtered.length > 0 ? view === "foc" ? `\u672A\u6765 14 \u5929\u5185\u6CA1\u6709\u622A\u6B62\u7684\u65B0\u520A\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u5DF2\u6536\u8D77\uFF0C\u70B9\u4E0B\u9762\u5C55\u5F00\u3002` : `\u672A\u6765 14 \u5929\u5185\u6CA1\u6709\u53D1\u552E\u7684\u65B0\u520A\uFF0C\u66F4\u8FDC\u7684 ${hiddenFarCount} \u672C\u5DF2\u6536\u8D77\uFF0C\u70B9\u4E0B\u9762\u5C55\u5F00\u3002` : preorderOnly && visible.every((item) => preorderCount(item) === 0) ? "\u8FD8\u6CA1\u6807\u60F3\u9884\u5B9A\u7684\u53D8\u4F53\u3002\u70B9\u5F00\u4E00\u672C\u4E66\uFF0C\u5728\u5C01\u9762\u753B\u5ECA\u91CC\u70B9\u661F\u6807\u3002" : appreciationMin !== null && visible.every(
           (item) => item.appreciation_score === null
         ) ? "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30\u3002" : "\u6CA1\u6709\u7B26\u5408\u73B0\u5728\u7B5B\u9009\u7684\u65B0\u520A\u3002" }),
-        filtered.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        filtered.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -7235,17 +8293,17 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
             children: "\u6E05\u9664\u7B5B\u9009\uFF0C\u770B\u5168\u90E8"
           }
         )
-      ] }) : calSort !== "date" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-4 first:mt-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      ] }) : calSort !== "date" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-4 first:mt-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           SectionHeading,
           {
             title: calSort === "buzz" ? "\u6309\u8BA8\u8BBA\u5EA6" : "\u6309\u5347\u503C\u6F5C\u529B",
             aside: calSort === "buzz" ? "\u8FD1 14 \u5929 \xB7 \u9AD8\u5230\u4F4E" : "\u6F5C\u529B\u5206 \xB7 \u9AD8\u5230\u4F4E"
           }
         ),
-        pool.every((item) => scoreOf(item) === null) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "pb-3 text-xs text-[var(--dim)]", children: calSort === "buzz" ? "\u8BA8\u8BBA\u5EA6\u8FD8\u6CA1\u67E5\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u67E5\u3002" : "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30\u3002" }),
-        calSort === "appreciation" && pool.some((item) => item.appreciation_score !== null) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "pb-3 text-xs text-[var(--dim)]", children: "\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u662F\u6295\u8D44\u5EFA\u8BAE\uFF0C\u6F2B\u753B\u5347\u503C\u4E0D\u786E\u5B9A\u6027\u9AD8\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "flex flex-col gap-3", children: shownSorted.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        pool.every((item) => scoreOf(item) === null) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "pb-3 text-xs text-[var(--dim)]", children: calSort === "buzz" ? "\u8BA8\u8BBA\u5EA6\u8FD8\u6CA1\u67E5\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865\uFF1B\u4E5F\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u67E5\u3002" : "\u5347\u503C\u6F5C\u529B\u5F85\u8BC4\uFF1A\u53EA\u8BC4\u5DF2\u6807\u60F3\u9884\u5B9A\u548C FOC 14 \u5929\u5185\u672A\u622A\u6B62\u7684\u4E66\uFF1B\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u5B89\u6392\u8BC4\u4F30\u3002" }),
+        calSort === "appreciation" && pool.some((item) => item.appreciation_score !== null) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "pb-3 text-xs text-[var(--dim)]", children: "\u4EC5\u4F9B\u53C2\u8003\uFF0C\u4E0D\u662F\u6295\u8D44\u5EFA\u8BAE\uFF0C\u6F2B\u753B\u5347\u503C\u4E0D\u786E\u5B9A\u6027\u9AD8\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-3", children: shownSorted.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           ReleaseCard,
           {
             item,
@@ -7255,15 +8313,15 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           },
           item.id
         )) })
-      ] }) : shownGroups.filter((group) => group.shown.length > 0).map((group) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-4 first:mt-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      ] }) : shownGroups.filter((group) => group.shown.length > 0).map((group) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-4 first:mt-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           SectionHeading,
           {
             title: group.label,
             aside: `${group.items.length} \u672C`
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "flex flex-col gap-3", children: group.shown.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-3", children: group.shown.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           ReleaseCard,
           {
             item,
@@ -7274,7 +8332,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           item.id
         )) })
       ] }, group.label)),
-      remainingCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { ref: sentinelRef, className: "pt-4 pb-2 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      remainingCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { ref: sentinelRef, className: "pt-4 pb-2 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "button",
         {
           type: "button",
@@ -7288,7 +8346,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
           ]
         }
       ) }),
-      !filtering && hiddenFarCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "pt-4 pb-2 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      !filtering && hiddenFarCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "pt-4 pb-2 text-center", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -7300,7 +8358,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
         }
       ) })
     ] }),
-    calFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    calFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       FilterSheet,
       {
         title: "\u7B5B\u9009\u65B0\u520A\u65E5\u5386",
@@ -7356,7 +8414,7 @@ var ReleaseCalendar = (0, import_react3.memo)(function ReleaseCalendar2({
         onClose: () => setCalFilterOpen(false)
       }
     ),
-    selected && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    selected && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       ReleaseDetail,
       {
         item: selected,
@@ -7380,7 +8438,108 @@ var PURCHASE_STAGES = [
 var PURCHASE_STAGE_LABEL = Object.fromEntries(
   PURCHASE_STAGES.map((stage) => [stage.key, stage.label])
 );
-var FavoriteCard = (0, import_react3.memo)(function FavoriteCard2({
+var PURCHASE_CURRENCIES = ["USD", "CNY", "HKD", "JPY", "EUR"];
+var PURCHASE_CURRENCY_LABEL = {
+  USD: "USD \u7F8E\u5143 $",
+  CNY: "CNY \u4EBA\u6C11\u5E01 \xA5",
+  HKD: "HKD \u6E2F\u5E01 HK$",
+  JPY: "JPY \u65E5\u5143 JP\xA5",
+  EUR: "EUR \u6B27\u5143 \u20AC"
+};
+var PURCHASE_GRADING_COMPANIES = ["CGC", "CBCS", "PGX"];
+var PURCHASE_SIGNATURE_AUTHS = ["SS", "COA", "\u672A\u8BA4\u8BC1"];
+var PURCHASE_CONDITION_GRADES = [
+  "NM",
+  "NM-",
+  "VF/NM",
+  "VF",
+  "VF-",
+  "FN/VF",
+  "FN",
+  "FN-",
+  "VG",
+  "GD",
+  "FR",
+  "PR"
+];
+var PURCHASE_CONDITION_LABEL = {
+  NM: "\u8FD1\u5168\u65B0",
+  "NM-": "",
+  "VF/NM": "",
+  VF: "\u5F88\u597D",
+  "VF-": "",
+  "FN/VF": "",
+  FN: "\u597D",
+  "FN-": "",
+  VG: "\u4E00\u822C",
+  GD: "\u8F83\u5DEE",
+  FR: "\u5DEE",
+  PR: "\u5F88\u5DEE"
+};
+var PUBLISHER_PRESETS = [
+  "DC",
+  "Marvel",
+  "Image",
+  "Dark Horse",
+  "IDW",
+  "BOOM!",
+  "Dynamite",
+  "Titan"
+];
+var VARIANT_NAME_PRESETS = [
+  "\u4E3B\u5C01\u9762",
+  "Cover A",
+  "Cover B",
+  "Cover C",
+  "Cover D",
+  "\u5361\u7EB8\u53D8\u4F53",
+  "\u6FC0\u52B1\u7248",
+  "\u5E97\u5BB6\u72EC\u5360",
+  "\u6F2B\u5C55\u9650\u5B9A",
+  "\u753B\u5E08\u9650\u5B9A"
+];
+var PURCHASE_CHANNEL_PRESETS = [
+  "PandaComics",
+  "SharkComics",
+  "\u95F2\u9C7C\u5356\u5BB6",
+  "Midtown Comics",
+  "eBay",
+  "\u6DD8\u5B9D",
+  "\u7EBF\u4E0B\u5E97",
+  "\u7FA4\u53CB\u8F6C\u8BA9",
+  "\u5176\u4ED6"
+];
+function CollapsedSeriesCover({
+  item,
+  count,
+  onExpand
+}) {
+  const marked = purchasedVariants(item);
+  const markedCover = marked.find((variant) => variantCoverSrc(variant) !== null) ?? marked[0] ?? null;
+  const coverSrc2 = markedCover ? variantCoverSrc(markedCover) : releaseCoverSrc(item);
+  const [coverFailed, onCoverError] = useImageFailed(coverSrc2);
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "button",
+    {
+      type: "button",
+      onClick: onExpand,
+      "aria-label": `\u5C55\u5F00\u7CFB\u5217\uFF0C\u67E5\u770B ${count} \u672C\uFF1B\u5F53\u524D\u5C01\u9762\u300A${item.title}\u300B`,
+      className: `block w-24 shrink-0 overflow-hidden rounded-lg bg-[var(--bg)] ${coverSrc2 && !coverFailed ? "border border-[var(--ink)] shadow-[3px_3px_0_0_var(--shadow)]" : "border border-dashed border-[var(--line)]"}`,
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block aspect-[480/738] w-full", children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        "img",
+        {
+          src: coverSrc2,
+          alt: `\u300A${item.title}\u300B\u5C01\u9762`,
+          loading: "lazy",
+          decoding: "async",
+          onError: onCoverError,
+          className: "h-full w-full object-cover object-center"
+        }
+      ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-full w-full items-center justify-center p-2 text-center text-xs font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762" }) })
+    }
+  );
+}
+var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
   item,
   removing,
   onOpen,
@@ -7391,21 +8550,21 @@ var FavoriteCard = (0, import_react3.memo)(function FavoriteCard2({
   const coverSrc2 = markedCover ? variantCoverSrc(markedCover) : releaseCoverSrc(item);
   const [coverFailed, onCoverError] = useImageFailed(coverSrc2);
   const deadline = focDeadline(item.foc_date);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "article",
     {
       "aria-label": `\u5DF2\u6536\u85CF\uFF1A\u300A${item.title}\u300B`,
       className: "rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex gap-3", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex gap-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
               onClick: () => onOpen(item.id),
               "aria-label": `\u67E5\u770B\u300A${item.title}\u300B\u8BE6\u60C5\u548C\u53D8\u4F53\u5C01\u9762`,
               className: `block w-24 shrink-0 self-start overflow-hidden rounded-lg bg-[var(--bg)] ${coverSrc2 && !coverFailed ? "border border-[var(--ink)] shadow-[3px_3px_0_0_var(--shadow)]" : "border border-dashed border-[var(--line)]"}`,
-              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block aspect-[480/738] w-full", children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block aspect-[480/738] w-full", children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "img",
                 {
                   src: coverSrc2,
@@ -7415,33 +8574,33 @@ var FavoriteCard = (0, import_react3.memo)(function FavoriteCard2({
                   onError: onCoverError,
                   className: "h-full w-full object-cover object-center"
                 }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "flex h-full w-full items-center justify-center p-2 text-center text-xs font-bold text-[var(--dim)]", children: markedCover ? `${markedCover.name} \u6682\u65E0\u5C01\u9762` : "\u6682\u65E0\u5C01\u9762" }) })
+              ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-full w-full items-center justify-center p-2 text-center text-xs font-bold text-[var(--dim)]", children: markedCover ? `${markedCover.name} \u6682\u65E0\u5C01\u9762` : "\u6682\u65E0\u5C01\u9762" }) })
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0 flex-1", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0 flex-1", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 PublisherBadge,
                 {
                   publisher: item.publisher,
                   label: item.publisher === "Other" ? item.publisher_label : item.publisher === "DC" ? "DC" : "MARVEL"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-xs font-bold", children: item.kind })
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-xs font-bold", children: item.kind })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "button",
                 onClick: () => onOpen(item.id),
                 className: "mt-1 block w-full text-left",
                 "aria-label": `\u67E5\u770B\u300A${item.title}\u300B\u8BE6\u60C5`,
-                children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display text-[17px] leading-snug", children: item.title })
+                children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display text-[17px] leading-snug", children: item.title })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-1 text-xs text-[var(--dim)]", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: "\u5DF2\u786E\u5B9A\u8D2D\u5165" }),
-              marked.map((variant) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-1 text-xs text-[var(--dim)]", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: "\u5DF2\u786E\u5B9A\u8D2D\u5165" }),
+              marked.map((variant) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "span",
                 {
                   className: "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap",
@@ -7450,55 +8609,55 @@ var FavoriteCard = (0, import_react3.memo)(function FavoriteCard2({
                     color: "var(--on-accent)"
                   },
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckIcon, { className: "h-3.5 w-3.5" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, { className: "h-3.5 w-3.5" }),
                     variant.name
                   ]
                 },
                 variant.name
               ))
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-[var(--dim)] tabular-nums", children: [
-              deadline && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-[var(--dim)] tabular-nums", children: [
+              deadline && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
                 "\u9884\u5B9A\u622A\u6B62 ",
                 formatDate(deadline),
                 " \xB7"
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(FocStatusLabel, { item })
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FocStatusLabel, { item })
             ] })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("dl", { className: "mt-3 grid grid-cols-2 gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dt", { className: "text-[11px] font-bold text-[var(--dim)]", children: "\u8BA8\u8BBA\u5EA6" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dd", { className: "mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", children: item.buzz_score !== null ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: item.buzz_score }),
-              item.buzz_label && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold", children: item.buzz_label })
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u5F85\u8865\u67E5" }) })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("dl", { className: "mt-3 grid grid-cols-2 gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("dt", { className: "text-[11px] font-bold text-[var(--dim)]", children: "\u8BA8\u8BBA\u5EA6" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("dd", { className: "mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", children: item.buzz_score !== null ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: item.buzz_score }),
+              item.buzz_label && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold", children: item.buzz_label })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u5F85\u8865\u67E5" }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("dt", { className: "flex items-center gap-1 text-[11px] font-bold text-[var(--dim)]", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("dt", { className: "flex items-center gap-1 text-[11px] font-bold text-[var(--dim)]", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "inline-flex",
                   style: { color: "var(--appreciation)" },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, { className: "h-3.5 w-3.5" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, { className: "h-3.5 w-3.5" })
                 }
               ),
               "\u5347\u503C\u7A7A\u95F4"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("dd", { className: "mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", children: item.appreciation_score !== null && item.appreciation_label ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: item.appreciation_score }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold", children: item.appreciation_label })
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: item.appreciation_in_batch ? "\u8BC4\u4F30\u4E2D" : "\u5F85\u8BC4" }) })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("dd", { className: "mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5", children: item.appreciation_score !== null && item.appreciation_label ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-none tabular-nums", children: item.appreciation_score }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold", children: item.appreciation_label })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: item.appreciation_in_batch ? "\u8BC4\u4F30\u4E2D" : "\u5F85\u8BC4" }) })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "min-w-0 text-xs text-[var(--dim)] tabular-nums", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2.5 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "min-w-0 text-xs text-[var(--dim)] tabular-nums", children: [
             "\u53D1\u552E ",
             formatDate(item.release_date)
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "button",
             {
               type: "button",
@@ -7508,21 +8667,225 @@ var FavoriteCard = (0, import_react3.memo)(function FavoriteCard2({
               disabled: removing,
               className: "ml-auto inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-opacity disabled:opacity-60",
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckIcon, {}),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, {}),
                 removing ? "\u79FB\u9664\u4E2D\u2026" : "\u5DF2\u6536\u85CF"
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PurchaseRecordForm, { item })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PurchaseRecordForm, { item })
       ]
     }
   );
 });
+function ManualCollectionForm({
+  onCancel,
+  onDone
+}) {
+  const queryClient2 = useQueryClient();
+  const [busy, setBusy] = (0, import_react4.useState)(false);
+  const [error, setError] = (0, import_react4.useState)("");
+  const fieldClass = "mt-1 block min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)]";
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+    "form",
+    {
+      className: "mt-3 rounded-xl border border-[var(--ink)] bg-[var(--surface)] p-3",
+      onSubmit: async (event) => {
+        event.preventDefault();
+        const fd = new FormData(event.currentTarget);
+        const text = (name) => String(fd.get(name) ?? "").trim();
+        const title = text("title");
+        const publisher = text("publisher");
+        const releaseDate = text("release_date");
+        const variantName = text("variant_name") || "\u4E3B\u5C01\u9762";
+        const artist = text("artist");
+        const locgId = text("locg_id");
+        const edition = text("edition");
+        const coverStatus = text("cover_status");
+        const purchasedAt = text("purchased_at");
+        const channel = text("channel");
+        const priceText = text("price");
+        const price = priceText ? Number(priceText) : null;
+        if (!title) return setError("\u5148\u586B\u4E66\u540D\u3002");
+        if (!publisher) return setError("\u5148\u586B\u51FA\u7248\u793E\uFF1B\u72EC\u7ACB\u520A\u53EF\u5199\u51FA\u7248\u793E\u540D\u3002");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
+          return setError("\u53D1\u552E\u65E5\u671F\u8981\u586B YYYY-MM-DD\u3002");
+        }
+        if (price !== null && (!Number.isFinite(price) || price < 0 || price > 1e5)) {
+          return setError("\u5165\u624B\u4EF7\u586B 0\u2013100000 \u7684\u6570\u5B57\uFF0C\u53EF\u4E0D\u586B\u3002");
+        }
+        const duplicate = queryClient2.getQueryData(["releases"])?.items.find(
+          (release) => release.title.trim().toLowerCase() === title.toLowerCase() && release.release_date === releaseDate
+        );
+        if (duplicate) {
+          return setError("\u8FD9\u4E2A\u4E66\u540D + \u53D1\u552E\u65E5\u5DF2\u7ECF\u5728\u65E5\u5386\u6216\u5DF2\u6536\u85CF\u91CC\u4E86\uFF0C\u8BF7\u76F4\u63A5\u5728\u5BF9\u5E94\u6761\u76EE\u7684\u8D2D\u4E70\u8BB0\u5F55\u91CC\u6539\u3002");
+        }
+        setBusy(true);
+        setError("");
+        try {
+          const coverEntry = fd.get("cover");
+          let coverBase64;
+          let coverContentType;
+          if (coverEntry instanceof File && coverEntry.size > 0) {
+            if (coverEntry.size > 9e6) {
+              throw new Error("\u5C01\u9762\u56FE\u7247\u592A\u5927\uFF0C\u8BF7\u538B\u5230 9MB \u4EE5\u5185\u518D\u6DFB\u52A0\u3002");
+            }
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("\u5C01\u9762\u6587\u4EF6\u8BFB\u4E0D\u51FA\u6765\u3002"));
+              reader.readAsDataURL(coverEntry);
+            });
+            const comma = dataUrl.indexOf(",");
+            coverBase64 = dataUrl.slice(comma + 1);
+            coverContentType = coverEntry.type || "image/png";
+          }
+          await api.add_release({
+            title,
+            publisher,
+            release_date: releaseDate,
+            kind: "\u5355\u520A",
+            manual: true,
+            source_name: "\u624B\u52A8\u6DFB\u52A0",
+            source_url: `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
+            ...locgId ? { locg_id: locgId } : {},
+            ...edition ? { edition } : {},
+            ...coverStatus ? {
+              cover_status: coverStatus
+            } : {},
+            variants: [
+              {
+                name: variantName,
+                ...artist ? { artist } : {},
+                ...coverBase64 ? {
+                  cover_base64: coverBase64,
+                  cover_content_type: coverContentType
+                } : {}
+              }
+            ]
+          });
+          await api.set_variant_purchased({
+            title,
+            release_date: releaseDate,
+            variant_name: variantName,
+            purchased: true
+          });
+          await api.set_purchase_record({
+            title,
+            release_date: releaseDate,
+            ...purchasedAt ? { purchased_at: purchasedAt } : {},
+            ...price !== null ? { price } : {},
+            currency: text("currency"),
+            ...channel ? { channel } : {}
+          });
+          await queryClient2.invalidateQueries({ queryKey: ["releases"] });
+          onDone(title);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display text-base", children: "\u624B\u52A8\u6DFB\u52A0\u5DF2\u6536\u85CF\u520A\u7269" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "button",
+            {
+              type: "button",
+              onClick: onCancel,
+              className: "min-h-11 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold",
+              children: "\u53D6\u6D88"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u753B\u5E08\u9650\u5B9A\u53EF\u81EA\u5DF1\u5F55\u5165\uFF1B\u4E66\u540D + \u51FA\u7248\u793E + \u53D1\u552E\u65E5\u5FC5\u586B\uFF0C\u5176\u4F59\u53EF\u4E4B\u540E\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u8865\u3002\u4FDD\u5B58\u540E\u81EA\u52A8\u8FDB\u300C\u5DF2\u6536\u85CF\u300D\u5E76\u521B\u5EFA\u8D2D\u4E70\u53F0\u8D26\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 grid gap-2 sm:grid-cols-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
+            "\u4E66\u540D *",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "title", required: true, maxLength: 300, autoFocus: true, placeholder: "\u5982 Chainkata #3", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u51FA\u7248\u793E *",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "publisher", required: true, maxLength: 50, list: "manual-publisher-options", placeholder: "\u5982 Image / \u72EC\u7ACB\u51FA\u7248", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "manual-publisher-options", children: PUBLISHER_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u53D1\u552E\u65E5 *",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "date", name: "release_date", required: true, defaultValue: todayLocal(), className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u53D8\u4F53\u540D",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "variant_name", maxLength: 50, defaultValue: "\u4E3B\u5C01\u9762", list: "manual-variant-options", placeholder: "\u4E3B\u5C01\u9762 / Cover B", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "manual-variant-options", children: VARIANT_NAME_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u753B\u5E08\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "artist", maxLength: 100, placeholder: "\u53D8\u4F53\u753B\u5E08", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "LOCG \u7F16\u53F7\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "locg_id", maxLength: 80, placeholder: "LOCG \u8BE6\u60C5\u9875 /comic/ \u540E\u7684\u6570\u5B57", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u7248\u6B21\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "edition", maxLength: 100, placeholder: "\u5982 First Printing / 2nd Printing", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5C01\u9762\u72B6\u6001\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("select", { name: "cover_status", defaultValue: "", className: fieldClass, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u672A\u6307\u5B9A" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "covered", children: "\u5DF2\u516C\u5E03\u6709\u56FE" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "pending", children: "\u5F85\u8865" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "unpublished", children: "\u672A\u516C\u5E03" })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5165\u624B\u4EF7\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "number", name: "price", min: "0", max: "100000", step: "0.01", inputMode: "decimal", placeholder: "\u5982 24.99", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5E01\u79CD",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("select", { name: "currency", defaultValue: "USD", className: fieldClass, children: PURCHASE_CURRENCIES.map((currency) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: currency, children: PURCHASE_CURRENCY_LABEL[currency] }, currency)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5165\u624B\u65E5\u671F\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "date", name: "purchased_at", defaultValue: "", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u6E20\u9053\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "channel", maxLength: 100, list: "manual-channel-options", placeholder: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u8DD1\u56E2\u2026", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "manual-channel-options", children: PURCHASE_CHANNEL_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
+            "\u5C01\u9762\u56FE\u7247\uFF08\u53EF\u9009\uFF0C\u672C\u5730\u56FE\u7247\uFF0C\u22649MB\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "file", name: "cover", accept: "image/png,image/jpeg,image/webp", className: "mt-1 block min-h-11 w-full text-xs text-[var(--dim)] file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-[var(--line)] file:bg-[var(--chip)] file:px-3 file:text-xs file:font-bold" })
+          ] })
+        ] }),
+        error && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { role: "alert", className: "mt-2 text-sm font-bold text-[var(--marvel)]", children: error }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "submit",
+            disabled: busy,
+            className: "mt-3 min-h-11 rounded-lg border border-[var(--ink)] bg-[var(--accent)] px-4 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60",
+            children: busy ? "\u6DFB\u52A0\u4E2D\u2026" : "\u6DFB\u52A0\u5230\u5DF2\u6536\u85CF"
+          }
+        )
+      ]
+    }
+  );
+}
 function PurchaseRecordForm({ item }) {
   const queryClient2 = useQueryClient();
-  const [notice, setNotice] = (0, import_react3.useState)("");
+  const [notice, setNotice] = (0, import_react4.useState)("");
   const record = item.purchase_record;
+  const [gradingOn, setGradingOn] = (0, import_react4.useState)(
+    record?.grading_company != null || record?.grade != null || record?.cert_number != null
+  );
+  const [signingOn, setSigningOn] = (0, import_react4.useState)(
+    record?.signed_by != null || record?.signature_auth != null
+  );
   const save = useMutation({
     mutationFn: (args) => api.set_purchase_record(args),
     onSuccess: async () => {
@@ -7532,17 +8895,31 @@ function PurchaseRecordForm({ item }) {
     onError: () => setNotice("\u6CA1\u4FDD\u5B58\u4E0A\uFF0C\u518D\u8BD5\u4E00\u6B21")
   });
   const fieldClass = "mt-1 block min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)]";
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("details", { className: "mt-2.5 border-t border-[var(--line)] pt-2", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("summary", { className: "flex min-h-11 cursor-pointer list-none items-center gap-x-2 text-xs text-[var(--dim)] [&::-webkit-details-marker]:hidden", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: "\u8D2D\u4E70\u8BB0\u5F55 / \u5230\u8D27\u9605\u8BFB" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: PURCHASE_STAGE_LABEL[record?.stage ?? "ordered"] }),
-      record?.price !== null && record?.price !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "tabular-nums", children: [
-        "\u767B\u8BB0\u4EF7 $",
-        record.price.toFixed(2)
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("details", { className: "mt-2.5 border-t border-[var(--line)] pt-2", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("summary", { className: "flex min-h-11 cursor-pointer list-none items-center gap-x-2 text-xs text-[var(--dim)] [&::-webkit-details-marker]:hidden", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: "\u8D2D\u4E70\u8BB0\u5F55 / \u5230\u8D27\u9605\u8BFB" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: PURCHASE_STAGE_LABEL[record?.stage ?? "ordered"] }),
+      record?.price !== null && record?.price !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "tabular-nums", children: [
+        "\u767B\u8BB0\u4EF7 ",
+        formatPurchaseMoney(Math.round(record.price * 100), record.currency ?? "USD")
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-[var(--text)]", children: "\u5C55\u5F00\u767B\u8BB0 \u203A" })
+      record?.grading_company && record.grade != null && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-bold", children: [
+        record.grading_company,
+        " ",
+        record.grade
+      ] }),
+      record?.signed_by && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: "\u7B7E\u540D" }),
+      record?.storage_location && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+        "\u4F4D\u7F6E ",
+        record.storage_location
+      ] }),
+      (record?.quantity ?? 1) > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+        "\xD7",
+        record?.quantity
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-[var(--text)]", children: "\u5C55\u5F00\u767B\u8BB0 \u203A" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "form",
       {
         className: "mt-2 grid gap-2 sm:grid-cols-2",
@@ -7556,6 +8933,20 @@ function PurchaseRecordForm({ item }) {
             const value = Number(raw);
             return Number.isFinite(value) ? value : null;
           };
+          const gradingCompany = gradingOn ? text("grading_company") || null : null;
+          const grade = gradingOn ? num("grade") : null;
+          const certNumber = gradingOn ? text("cert_number") || null : null;
+          if (gradingOn && (gradingCompany === null || grade === null || certNumber === null)) {
+            setNotice("\u5DF2\u52FE\u9009\u8BC4\u7EA7\uFF1A\u8BF7\u586B\u5168\u8BC4\u7EA7\u673A\u6784\u3001\u5206\u6570\u548C\u8BC1\u4E66\u53F7\uFF1B\u53D6\u6D88\u52FE\u9009\u53EF\u6E05\u9664\u8BC4\u7EA7\u3002");
+            return;
+          }
+          const signedBy = signingOn ? text("signed_by") || null : null;
+          const signatureAuth = signingOn ? text("signature_auth") || null : null;
+          if (signingOn && (signedBy === null || signatureAuth === null)) {
+            setNotice("\u5DF2\u52FE\u9009\u7B7E\u540D\uFF1A\u8BF7\u586B\u5168\u7B7E\u540D\u4EBA\u548C\u8BA4\u8BC1\u65B9\u5F0F\uFF1B\u53D6\u6D88\u52FE\u9009\u53EF\u6E05\u9664\u7B7E\u540D\u3002");
+            return;
+          }
+          const quantity = num("quantity");
           save.mutate({
             title: item.title,
             release_date: item.release_date,
@@ -7564,25 +8955,40 @@ function PurchaseRecordForm({ item }) {
             channel: text("channel") || null,
             stage: text("stage") || "ordered",
             rating: num("rating"),
-            note: text("note") || null
+            note: text("note") || null,
+            currency: text("currency") || "USD",
+            grading_company: gradingCompany,
+            grade,
+            cert_number: certNumber,
+            signed_by: signedBy,
+            signature_auth: signatureAuth,
+            condition_grade: text("condition_grade") || null,
+            storage_location: text("storage_location") || null,
+            quantity: quantity === null ? null : Math.trunc(quantity),
+            unpaid_price: num("unpaid_price"),
+            expected_arrival_date: text("expected_arrival_date") || null,
+            sale_status: text("sale_status") || "holding",
+            sold_price: num("sold_price"),
+            sold_currency: text("sold_currency") || "USD",
+            seller: text("seller") || null
           });
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u5230\u8D27 / \u9605\u8BFB\u8FDB\u5EA6",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "select",
               {
                 name: "stage",
                 defaultValue: record?.stage ?? "ordered",
                 className: fieldClass,
-                children: PURCHASE_STAGES.map((stage) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: stage.key, children: stage.label }, stage.key))
+                children: PURCHASE_STAGES.map((stage) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: stage.key, children: stage.label }, stage.key))
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u8D2D\u4E70\u65E5\u671F",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "input",
               {
                 type: "date",
@@ -7592,9 +8998,9 @@ function PurchaseRecordForm({ item }) {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
-            "\u5B9E\u4ED8\uFF08USD\uFF09",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5B9E\u4ED8\u91D1\u989D",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "input",
               {
                 type: "number",
@@ -7608,30 +9014,44 @@ function PurchaseRecordForm({ item }) {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5E01\u79CD",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "select",
+              {
+                name: "currency",
+                defaultValue: record?.currency ?? "USD",
+                className: fieldClass,
+                children: PURCHASE_CURRENCIES.map((currency) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: currency, children: PURCHASE_CURRENCY_LABEL[currency] }, currency))
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u6E20\u9053",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "input",
               {
                 type: "text",
                 name: "channel",
+                list: `purchase-channel-options-${item.id}`,
                 placeholder: "\u4E2D\u57CE / \u672C\u5730\u5E97 / \u7F51\u7EDC\u2026",
                 defaultValue: record?.channel ?? "",
                 className: fieldClass
               }
-            )
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: `purchase-channel-options-${item.id}`, children: PURCHASE_CHANNEL_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
-            "\u8BC4\u5206",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u4E2A\u4EBA\u8BC4\u5206",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "select",
               {
                 name: "rating",
                 defaultValue: record?.rating ? String(record.rating) : "",
                 className: fieldClass,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("option", { value: "", children: "\u672A\u8BC4\u5206" }),
-                  [1, 2, 3, 4, 5].map((n) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("option", { value: n, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u672A\u8BC4\u5206" }),
+                  [1, 2, 3, 4, 5].map((n) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("option", { value: n, children: [
                     "\u2605".repeat(n),
                     " ",
                     n,
@@ -7641,9 +9061,189 @@ function PurchaseRecordForm({ item }) {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-xs leading-relaxed text-[var(--dim)] sm:col-span-2", children: "\u6536\u85CF\u54C1\u76F8\uFF08\u53EF\u9009\uFF09\uFF1A\u52FE\u9009\u300C\u6709\u8BC4\u7EA7\u300D\u6216\u300C\u6709\u7B7E\u540D\u300D\u624D\u5C55\u5F00\u5BF9\u5E94\u5B57\u6BB5\uFF0C\u52FE\u9009\u540E\u6309\u8BE5\u9879\u586B\u5168\uFF1B\u53D6\u6D88\u52FE\u9009\u5E76\u4FDD\u5B58\u4F1A\u6E05\u9664\u5BF9\u5E94\u4FE1\u606F\u3002\u6570\u91CF\u9ED8\u8BA4 1\uFF0C\u5B9E\u4ED8\u6309\u6240\u9009\u5E01\u79CD\u767B\u8BB0\u3001\u4E0D\u6362\u6C47\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "flex min-h-11 items-center gap-2 text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                type: "checkbox",
+                checked: gradingOn,
+                onChange: (event) => setGradingOn(event.target.checked),
+                className: "h-4 w-4"
+              }
+            ),
+            "\u6709\u8BC4\u7EA7\uFF08CGC / CBCS / PGX\uFF09"
+          ] }),
+          gradingOn && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+              "\u8BC4\u7EA7\u673A\u6784",
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "select",
+                {
+                  name: "grading_company",
+                  defaultValue: record?.grading_company ?? "",
+                  className: fieldClass,
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u672A\u8BC4\u7EA7" }),
+                    PURCHASE_GRADING_COMPANIES.map((company) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: company, children: company }, company))
+                  ]
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+              "\u8BC4\u7EA7\u5206\u6570",
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "input",
+                {
+                  type: "number",
+                  name: "grade",
+                  min: "0.5",
+                  max: "10",
+                  step: "0.1",
+                  inputMode: "decimal",
+                  placeholder: "\u5982 9.8",
+                  defaultValue: record?.grade ?? "",
+                  className: fieldClass
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+              "\u8BC1\u4E66\u7F16\u53F7",
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "input",
+                {
+                  type: "text",
+                  name: "cert_number",
+                  maxLength: 60,
+                  placeholder: "\u8BC4\u7EA7\u8BC1\u4E66\u4E0A\u7684\u7F16\u53F7",
+                  defaultValue: record?.cert_number ?? "",
+                  className: fieldClass
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u54C1\u76F8",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+              "select",
+              {
+                name: "condition_grade",
+                defaultValue: record?.condition_grade ?? "",
+                className: fieldClass,
+                children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u672A\u586B\u5199" }),
+                  PURCHASE_CONDITION_GRADES.map((grade) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("option", { value: grade, children: [
+                    grade,
+                    PURCHASE_CONDITION_LABEL[grade] ? ` \xB7 ${PURCHASE_CONDITION_LABEL[grade]}` : ""
+                  ] }, grade))
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "flex min-h-11 items-center gap-2 text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                type: "checkbox",
+                checked: signingOn,
+                onChange: (event) => setSigningOn(event.target.checked),
+                className: "h-4 w-4"
+              }
+            ),
+            "\u6709\u7B7E\u540D\uFF08\u7B7E\u540D\u4EBA + \u8BA4\u8BC1\u65B9\u5F0F\uFF09"
+          ] }),
+          signingOn && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+              "\u7B7E\u540D\u4EBA",
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "input",
+                {
+                  type: "text",
+                  name: "signed_by",
+                  maxLength: 200,
+                  placeholder: "\u8C01\u7B7E\u7684\uFF1F",
+                  defaultValue: record?.signed_by ?? "",
+                  className: fieldClass
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+              "\u7B7E\u540D\u8BA4\u8BC1",
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "select",
+                {
+                  name: "signature_auth",
+                  defaultValue: record?.signature_auth ?? "",
+                  className: fieldClass,
+                  children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "", children: "\u672A\u586B\u5199" }),
+                    PURCHASE_SIGNATURE_AUTHS.map((auth) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: auth, children: auth }, auth))
+                  ]
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5B58\u653E\u4F4D\u7F6E",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                type: "text",
+                name: "storage_location",
+                maxLength: 100,
+                placeholder: "\u76D2\u53F7 / \u67B6\u4F4D\uFF0C\u5982 A \u76D2 3 \u683C",
+                defaultValue: record?.storage_location ?? "",
+                className: fieldClass
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u6570\u91CF",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "input",
+              {
+                type: "number",
+                name: "quantity",
+                min: "1",
+                max: "999",
+                step: "1",
+                inputMode: "numeric",
+                defaultValue: record?.quantity ?? 1,
+                className: fieldClass
+              }
+            )
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5F85\u4ED8\u91D1\u989D\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "number", name: "unpaid_price", min: "0", max: "100000", step: "0.01", inputMode: "decimal", placeholder: "\u672A\u4ED8\u6E05\u65F6\u586B", defaultValue: record?.unpaid_price ?? "", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u9884\u8BA1\u5230\u8D27\u65E5\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "date", name: "expected_arrival_date", defaultValue: record?.expected_arrival_date ?? "", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u51FA\u552E\u72B6\u6001",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("select", { name: "sale_status", defaultValue: record?.sale_status ?? "holding", className: fieldClass, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "holding", children: "\u6301\u6709" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "for_sale", children: "\u5F85\u51FA" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: "sold", children: "\u5DF2\u51FA" })
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u6210\u4EA4\u4EF7\uFF08\u5DF2\u51FA\u65F6\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "number", name: "sold_price", min: "0", max: "100000", step: "0.01", inputMode: "decimal", defaultValue: record?.sold_price ?? "", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u6210\u4EA4\u5E01\u79CD",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("select", { name: "sold_currency", defaultValue: record?.sold_currency ?? "USD", className: fieldClass, children: PURCHASE_CURRENCIES.map((currency) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: currency, children: PURCHASE_CURRENCY_LABEL[currency] }, currency)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u5356\u5BB6\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { type: "text", name: "seller", maxLength: 100, placeholder: "\u5356\u5BB6\u540D / \u5907\u6CE8", defaultValue: record?.seller ?? "", className: fieldClass })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
             "\u77ED\u8BC4",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "textarea",
               {
                 name: "note",
@@ -7654,8 +9254,8 @@ function PurchaseRecordForm({ item }) {
               }
             )
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-2 sm:col-span-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-2 sm:col-span-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "button",
               {
                 type: "submit",
@@ -7664,14 +9264,14 @@ function PurchaseRecordForm({ item }) {
                 children: save.isPending ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58\u8D2D\u4E70\u8BB0\u5F55"
               }
             ),
-            notice && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { role: "status", className: "text-xs font-bold text-[var(--dim)]", children: notice })
+            notice && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { role: "status", className: "text-xs font-bold text-[var(--dim)]", children: notice })
           ] })
         ]
       }
     )
   ] });
 }
-var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
+var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
   data,
   loading,
   error,
@@ -7680,13 +9280,14 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
   favoriteArtists
 }) {
   const queryClient2 = useQueryClient();
-  const [sort, setSort] = (0, import_react3.useState)("deadline");
-  const [collapsedSeries, setCollapsedSeries] = (0, import_react3.useState)(
+  const [sort, setSort] = (0, import_react4.useState)("deadline");
+  const [expandedSeries, setExpandedSeries] = (0, import_react4.useState)(
     () => /* @__PURE__ */ new Set()
   );
-  const [selectedId, setSelectedId] = (0, import_react3.useState)(null);
-  const [notice, setNotice] = (0, import_react3.useState)("");
-  const [lastRemoved, setLastRemoved] = (0, import_react3.useState)(null);
+  const [selectedId, setSelectedId] = (0, import_react4.useState)(null);
+  const [manualOpen, setManualOpen] = (0, import_react4.useState)(false);
+  const [notice, setNotice] = (0, import_react4.useState)("");
+  const [lastRemoved, setLastRemoved] = (0, import_react4.useState)(null);
   const clearFavorite = useMutation({
     mutationFn: async (item) => {
       for (const variant of purchasedVariants(item)) {
@@ -7795,7 +9396,7 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
   });
   const favoriteSeriesGroups = groupByFavoriteSeries(sortedFavorites);
   const toggleSeries = (key) => {
-    setCollapsedSeries((previous) => {
+    setExpandedSeries((previous) => {
       const next = new Set(previous);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -7815,10 +9416,16 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
   const pricedPurchaseRecords = favorites.filter(
     (item) => item.purchase_record?.price != null
   );
-  const recordedSpendCents = pricedPurchaseRecords.reduce(
-    (sum, item) => sum + Math.round((item.purchase_record?.price ?? 0) * 100),
-    0
-  );
+  const purchaseSpendByCurrency = /* @__PURE__ */ new Map();
+  for (const item of pricedPurchaseRecords) {
+    const record = item.purchase_record;
+    if (!record || record.price === null) continue;
+    const currency = record.currency ?? "USD";
+    purchaseSpendByCurrency.set(
+      currency,
+      (purchaseSpendByCurrency.get(currency) ?? 0) + Math.round(record.price * 100)
+    );
+  }
   const referenceSpendCents = favorites.reduce(
     (sum, item) => sum + purchasedVariants(item).reduce(
       (bookSum, variant) => bookSum + (variant.price === null ? 0 : Math.round(variant.price * 100)),
@@ -7826,14 +9433,14 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
     ),
     0
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u5DF2\u6536\u85CF", className: "pt-2", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-baseline gap-x-2 gap-y-0.5", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { className: "font-display text-lg", children: "\u5DF2\u6536\u85CF \xB7 \u786E\u5B9A\u8D2D\u5165\u7684\u520A" }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u5DF2\u6536\u85CF", className: "pt-2", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-baseline gap-x-2 gap-y-0.5", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h2", { className: "font-display text-lg", children: "\u5DF2\u6536\u85CF \xB7 \u786E\u5B9A\u8D2D\u5165\u7684\u520A" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
           "\u5171",
           " ",
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "span",
             {
               className: "font-display text-base",
@@ -7843,39 +9450,66 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
           ),
           " ",
           "\u672C"
-        ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "button",
+          {
+            type: "button",
+            "aria-expanded": manualOpen,
+            onClick: () => setManualOpen((value) => !value),
+            className: "ml-auto min-h-11 shrink-0 rounded-lg border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold whitespace-nowrap",
+            children: manualOpen ? "\u6536\u8D77\u624B\u52A8\u6DFB\u52A0" : "\uFF0B \u624B\u52A8\u6DFB\u52A0"
+          }
+        )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u53EA\u653E\u4F60\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A\uFF1A\u5728\u65E5\u5386\u6216\u8BE6\u60C5\u91CC\u7ED9\u4F1A\u4E70\u7684\u53D8\u4F53\u70B9\u300C\u5DF2\u786E\u5B9A\u8D2D\u5165\u300D\u624D\u4F1A\u6536\u8FDB\u8FD9\u91CC\u3002\u53EA\u70B9\u300C\u60F3\u9884\u5B9A\u300D\u4E0D\u7B97\u6536\u85CF\uFF0C\u4ECD\u7136\u7559\u5728\u65B0\u520A\u65E5\u5386\u3002\u540C\u4E00\u7CFB\u5217\u653E\u5728\u4E00\u8D77\uFF0C\u6BCF\u672C\u5C55\u793A\u4F60\u786E\u5B9A\u8D2D\u5165\u7684\u53D8\u4F53\u5C01\u9762\u548C\u8BA8\u8BBA\u5EA6\u3001\u5347\u503C\u7A7A\u95F4\uFF1B\u70B9\u300C\u5DF2\u6536\u85CF\u300D\u79FB\u51FA\uFF0C\u53EF\u64A4\u9500\u3002" }),
-      favorites.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs tabular-nums", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 font-bold", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: "\u8D2D\u4E70\u53F0\u8D26" }),
-          PURCHASE_STAGES.map((stage) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-normal text-[var(--dim)]", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u53EA\u653E\u4F60\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A\uFF1A\u5728\u65E5\u5386\u6216\u8BE6\u60C5\u91CC\u7ED9\u4F1A\u4E70\u7684\u53D8\u4F53\u70B9\u300C\u5DF2\u786E\u5B9A\u8D2D\u5165\u300D\u624D\u4F1A\u6536\u8FDB\u8FD9\u91CC\u3002\u53EA\u70B9\u300C\u60F3\u9884\u5B9A\u300D\u4E0D\u7B97\u6536\u85CF\uFF0C\u4ECD\u7136\u7559\u5728\u65B0\u520A\u65E5\u5386\u3002\u540C\u4E00\u7CFB\u5217\u653E\u5728\u4E00\u8D77\uFF0C\u6BCF\u672C\u5C55\u793A\u4F60\u786E\u5B9A\u8D2D\u5165\u7684\u53D8\u4F53\u5C01\u9762\u548C\u8BA8\u8BBA\u5EA6\u3001\u5347\u503C\u7A7A\u95F4\uFF1B\u70B9\u300C\u5DF2\u6536\u85CF\u300D\u79FB\u51FA\uFF0C\u53EF\u64A4\u9500\u3002" }),
+      favorites.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs tabular-nums", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 font-bold", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u8D2D\u4E70\u53F0\u8D26" }),
+          PURCHASE_STAGES.map((stage) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-normal text-[var(--dim)]", children: [
             stage.label,
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: purchaseStageCounts[stage.key] })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: purchaseStageCounts[stage.key] })
           ] }, stage.key))
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 text-[var(--dim)]", children: [
-          "\u5DF2\u767B\u8BB0\u5B9E\u4ED8",
-          " ",
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--text)]", children: formatUsd(recordedSpendCents) }),
-          "\uFF08",
-          pricedPurchaseRecords.length,
-          " \u672C\uFF1B\u672A\u767B\u8BB0\u7684\u4E0D\u8BA1\u5165\uFF09 \xB7 \u5C01\u9762\u6807\u4EF7\u5408\u8BA1",
-          " ",
-          formatUsd(referenceSpendCents)
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u5DF2\u767B\u8BB0\u5B9E\u4ED8" }),
+          purchaseSpendByCurrency.size === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: "\u672A\u767B\u8BB0" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: Array.from(purchaseSpendByCurrency.entries()).map(
+            ([currency, cents], index) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+              index > 0 ? " \xB7 " : "",
+              formatPurchaseMoney(cents, currency)
+            ] }, currency)
+          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+            "\uFF08",
+            pricedPurchaseRecords.length,
+            " \u672C\uFF1B\u6309\u5E01\u79CD\u5206\u522B\u5408\u8BA1\u3001\u4E0D\u6362\u6C47\uFF0C\u672A\u767B\u8BB0\u7684\u4E0D\u8BA1\u5165\uFF09 \xB7 \u5C01\u9762\u6807\u4EF7\u5408\u8BA1",
+            " ",
+            formatUsd(referenceSpendCents)
+          ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-[var(--dim)]", children: "\u5230\u8D27/\u9605\u8BFB\u8FDB\u5EA6\u3001\u8D2D\u4E70\u65E5\u671F\u3001\u5B9E\u4ED8\u3001\u6E20\u9053\u3001\u8BC4\u5206\u548C\u77ED\u8BC4\uFF0C\u70B9\u6BCF\u672C\u5361\u7247\u7684\u300C\u8D2D\u4E70\u8BB0\u5F55 / \u5230\u8D27\u9605\u8BFB\u300D\u767B\u8BB0\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-[var(--dim)]", children: "\u5230\u8D27/\u9605\u8BFB\u8FDB\u5EA6\u3001\u8D2D\u4E70\u65E5\u671F\u3001\u5B9E\u4ED8\u4E0E\u5E01\u79CD\u3001\u6E20\u9053\u3001\u8BC4\u5206\u3001\u8BC4\u7EA7\u3001\u7B7E\u540D\u3001\u54C1\u76F8\u3001\u6570\u91CF\u3001\u5B58\u653E\u4F4D\u7F6E\u3001\u77ED\u8BC4\uFF0C\u70B9\u6BCF\u672C\u5361\u7247\u7684\u300C\u8D2D\u4E70\u8BB0\u5F55 / \u5230\u8D27\u9605\u8BFB\u300D\u767B\u8BB0\u3002" })
       ] })
     ] }),
-    notice && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    manualOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+      ManualCollectionForm,
+      {
+        onCancel: () => setManualOpen(false),
+        onDone: (title) => {
+          setManualOpen(false);
+          setLastRemoved(null);
+          setNotice(`\u5DF2\u624B\u52A8\u6DFB\u52A0\u300A${title}\u300B\u5230\u5DF2\u6536\u85CF\uFF0C\u53EF\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u7EE7\u7EED\u8865\u4FE1\u606F\u3002`);
+        }
+      }
+    ),
+    notice && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         role: "status",
         className: "mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed font-bold",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: notice }),
-          lastRemoved && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: notice }),
+          lastRemoved && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -7889,9 +9523,9 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
         ]
       }
     ),
-    loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u4F60\u7684\u5DF2\u6536\u85CF\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u5DF2\u6536\u85CF\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    loading ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u4F60\u7684\u5DF2\u6536\u85CF\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u5DF2\u6536\u85CF\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -7900,9 +9534,9 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
           children: "\u91CD\u65B0\u52A0\u8F7D"
         }
       )
-    ] }) : favorites.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u8FD8\u6CA1\u6709\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A\u3002\u53BB\u65B0\u520A\u65E5\u5386\u6216\u8BE6\u60C5\u91CC\uFF0C\u7ED9\u786E\u5B9A\u4F1A\u4E70\u7684\u53D8\u4F53\u70B9\u300C\u5DF2\u786E\u5B9A\u8D2D\u5165\u300D\uFF0C\u5B83\u624D\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\uFF1B\u53EA\u70B9\u300C\u60F3\u9884\u5B9A\u300D\u4E0D\u7B97\u6536\u85CF\u3002" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    ] }) : favorites.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u8FD8\u6CA1\u6709\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A\u3002\u53BB\u65B0\u520A\u65E5\u5386\u6216\u8BE6\u60C5\u91CC\uFF0C\u7ED9\u786E\u5B9A\u4F1A\u4E70\u7684\u53D8\u4F53\u70B9\u300C\u5DF2\u786E\u5B9A\u8D2D\u5165\u300D\uFF0C\u5B83\u624D\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\uFF1B\u53EA\u70B9\u300C\u60F3\u9884\u5B9A\u300D\u4E0D\u7B97\u6536\u85CF\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -7911,18 +9545,18 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
           children: "\u53BB\u65B0\u520A\u65E5\u5386\u6311\u520A"
         }
       )
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "div",
         {
           role: "group",
           "aria-label": "\u6536\u85CF\u6392\u5E8F",
           className: "flex flex-wrap items-center gap-2 pt-2",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u6392\u5E8F" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u6392\u5E8F" }),
             FAVORITE_SORTS.map(({ key, label }) => {
               const active = sort === key;
-              return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -7937,25 +9571,52 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           SectionHeading,
           {
             title: sort === "deadline" ? "\u5DF2\u786E\u5B9A\u8D2D\u5165\u7684\u520A" : sort === "buzz" ? "\u6309\u8BA8\u8BBA\u5EA6" : "\u6309\u5347\u503C\u7A7A\u95F4",
             aside: sort === "deadline" ? `\u5171 ${favorites.length} \u672C` : sort === "buzz" ? "\u8FD1 14 \u5929 \xB7 \u9AD8\u5230\u4F4E" : "\u4F30\u7B97\u5206 \xB7 \u9AD8\u5230\u4F4E"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "flex flex-col gap-4", children: favoriteSeriesGroups.map((group) => {
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-4", children: favoriteSeriesGroups.map((group) => {
           const collapsible = group.items.length > 1;
-          const collapsed = collapsible && collapsedSeries.has(group.key);
-          const heading = /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-base", children: group.name }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
+          const collapsed = collapsible && !expandedSeries.has(group.key);
+          const issueNumbers = /* @__PURE__ */ new Set();
+          for (const item of group.items) {
+            const match = /#\s*(\d+)/.exec(item.title);
+            if (match) issueNumbers.add(Number(match[1]));
+          }
+          const maxIssue = issueNumbers.size > 0 ? Math.max(...issueNumbers) : 0;
+          const progressPercent = maxIssue > 1 ? Math.min(100, Math.round(issueNumbers.size / maxIssue * 100)) : 0;
+          const heading = /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-base", children: group.name }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: [
               group.items.length,
               " \u672C"
             ] }),
-            collapsible && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]", children: "\u540C\u7CFB\u5217" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            maxIssue > 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+              "span",
+              {
+                className: "inline-flex items-center gap-1 text-[11px] font-bold text-[var(--dim)] tabular-nums",
+                title: `\u6309\u5DF2\u6536\u85CF\u671F\u53F7\u4F30\u7B97\u7684\u96C6\u9F50\u8FDB\u5EA6\uFF1A${issueNumbers.size}/${maxIssue}`,
+                children: [
+                  "\u96C6\u9F50 ",
+                  issueNumbers.size,
+                  "/",
+                  maxIssue,
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "h-1.5 w-12 overflow-hidden rounded bg-[var(--line)]", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                    "span",
+                    {
+                      className: "block h-full bg-[var(--preorder)]",
+                      style: { width: `${progressPercent}%` }
+                    }
+                  ) })
+                ]
+              }
+            ),
+            collapsible && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]", children: "\u540C\u7CFB\u5217" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "span",
               {
                 "aria-hidden": "true",
@@ -7963,12 +9624,12 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
               }
             )
           ] });
-          return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
             "section",
             {
               "aria-label": `\u7CFB\u5217\uFF1A${group.name}\uFF0C${group.items.length} \u672C`,
               children: [
-                collapsible ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                collapsible ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -7978,7 +9639,7 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
                     className: "mb-2 flex min-h-11 w-full items-center gap-2 text-left",
                     children: [
                       heading,
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                         "svg",
                         {
                           "aria-hidden": "true",
@@ -7989,13 +9650,21 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
                           strokeLinecap: "round",
                           strokeLinejoin: "round",
                           className: `h-5 w-5 shrink-0 text-[var(--dim)] transition-transform ${collapsed ? "-rotate-90" : ""}`,
-                          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "m6 9 6 6 6-6" })
+                          children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m6 9 6 6 6-6" })
                         }
                       )
                     ]
                   }
-                ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mb-2 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5", children: heading }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "flex flex-col gap-3", hidden: collapsed, children: group.items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mb-2 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5", children: heading }),
+                collapsible && collapsed && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mb-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                  CollapsedSeriesCover,
+                  {
+                    item: group.items[0],
+                    count: group.items.length,
+                    onExpand: () => toggleSeries(group.key)
+                  }
+                ) }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-3", hidden: collapsed, children: group.items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   FavoriteCard,
                   {
                     item,
@@ -8012,7 +9681,7 @@ var FavoritesView = (0, import_react3.memo)(function FavoritesView2({
         }) })
       ] })
     ] }),
-    selected && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    selected && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       ReleaseDetail,
       {
         item: selected,
@@ -8049,6 +9718,145 @@ function purchasedVariants(item) {
 }
 function purchasedCount(item) {
   return purchasedVariants(item).length;
+}
+var SHARE_DC = "#1f6fd6";
+var SHARE_MARVEL = "#d7263d";
+var SHARE_OTHER = "#526071";
+var SHARE_BUZZ = "#315f9f";
+var SHARE_APPRECIATION = "#2f7a45";
+var SHARE_COLLECTION = "#166534";
+function sharePublisherColor(publisher) {
+  return publisher === "DC" ? SHARE_DC : publisher === "Marvel" ? SHARE_MARVEL : SHARE_OTHER;
+}
+function releaseShareScores(item) {
+  const scores = [];
+  if (item.appreciation_score !== null && item.appreciation_label) {
+    scores.push({
+      label: "\u5347\u503C\u6F5C\u529B",
+      score: item.appreciation_score,
+      labelText: item.appreciation_label,
+      color: SHARE_APPRECIATION
+    });
+  }
+  if (item.buzz_score !== null && item.buzz_label) {
+    scores.push({
+      label: "\u8BA8\u8BBA\u5EA6",
+      score: item.buzz_score,
+      labelText: item.buzz_label,
+      color: SHARE_BUZZ
+    });
+  }
+  return scores;
+}
+function recommendationShareData(comic) {
+  return {
+    title: comic.title_zh,
+    subtitle: comic.title_en,
+    badge: `${comic.publisher} \xB7 \u6BCF\u65E5\u63A8\u8350`,
+    badgeColor: sharePublisherColor(comic.publisher),
+    coverSrc: coverSrc(comic),
+    meta: [
+      comic.creators,
+      `\u4ECE ${comic.start_from} \u5F00\u59CB`,
+      ...comic.characters.length > 0 ? [`\u89D2\u8272\uFF1A${comic.characters.join("\u3001")}`] : []
+    ].filter(Boolean),
+    scores: [
+      {
+        label: "\u8BA8\u8BBA\u5EA6",
+        score: comic.buzz_score,
+        labelText: comic.buzz_label,
+        color: SHARE_BUZZ
+      }
+    ],
+    reasonLabel: "\u4E3A\u4EC0\u4E48\u8BFB",
+    reason: comic.reason || comic.synopsis
+  };
+}
+function releaseShareData(item) {
+  const collected = purchasedCount(item) > 0;
+  const variant = (collected ? purchasedVariants(item)[0] : void 0) ?? markedVariants(item)[0];
+  const meta = [
+    item.publisher === "Other" ? item.publisher_label : item.publisher,
+    `\u53D1\u552E ${item.release_date}`
+  ];
+  const deadline = focDeadline(item.foc_date);
+  if (deadline) meta.push(`\u9884\u5B9A\u622A\u6B62 ${deadline}`);
+  if (variant) {
+    meta.push(`${variant.name}${variant.artist ? ` \xB7 ${variant.artist}` : ""}`);
+  }
+  const scores = releaseShareScores(item);
+  return {
+    title: item.title,
+    subtitle: collected ? "\u5DF2\u6536\u85CF" : item.kind,
+    badge: collected ? "\u5DF2\u6536\u85CF" : "\u65B0\u520A",
+    badgeColor: collected ? SHARE_COLLECTION : sharePublisherColor(item.publisher),
+    coverSrc: (variant ? variantCoverSrc(variant) : null) ?? releaseCoverSrc(item),
+    meta,
+    scores,
+    reasonLabel: collected ? "\u6536\u85CF\u4F9D\u636E" : "\u4F30\u503C\u4F9D\u636E",
+    reason: item.appreciation_basis || item.buzz_basis || item.note || "\u6682\u65E0\u8BC4\u8BED\u3002"
+  };
+}
+function collectionShareData(item) {
+  const variant = purchasedVariants(item)[0] ?? item.variants[0];
+  const record = item.purchase_record;
+  const meta = [
+    item.publisher === "Other" ? item.publisher_label : item.publisher,
+    variant ? `${variant.name}${variant.artist ? ` \xB7 ${variant.artist}` : ""}` : "\u53D8\u4F53\u672A\u77E5"
+  ];
+  if (record?.purchased_at) meta.push(`\u5165\u624B ${lookupPurchaseDate(record.purchased_at)}`);
+  if (record?.price !== null && record?.price !== void 0) {
+    meta.push(`\u5B9E\u4ED8 ${formatPurchaseMoney(Math.round(record.price * 100), record.currency ?? "USD")}`);
+  }
+  if (record?.channel) meta.push(record.channel);
+  const grades = [
+    record?.grading_company,
+    record?.grade != null ? String(record.grade) : null,
+    record?.cert_number ? `\u8BC1\u4E66 ${record.cert_number}` : null
+  ].filter(Boolean);
+  if (grades.length > 0) meta.push(`\u8BC4\u7EA7 ${grades.join(" ")}`);
+  if (record?.signed_by) {
+    meta.push(`\u7B7E\u540D ${record.signed_by}${record.signature_auth ? `\uFF08${record.signature_auth}\uFF09` : ""}`);
+  }
+  return {
+    title: item.title,
+    subtitle: variant?.name ?? null,
+    badge: "\u5DF2\u6536\u85CF",
+    badgeColor: SHARE_COLLECTION,
+    coverSrc: (variant ? variantCoverSrc(variant) : null) ?? releaseCoverSrc(item),
+    meta,
+    scores: releaseShareScores(item),
+    reasonLabel: "\u6536\u85CF\u5907\u6CE8",
+    reason: record?.note || item.appreciation_basis || item.buzz_basis || "\u6682\u65E0\u5907\u6CE8\u3002"
+  };
+}
+function lookupPurchaseDate(value) {
+  return formatDateFull(value);
+}
+function preorderShareListData(entries) {
+  if (entries.length === 0) return null;
+  const deadline = entries.map((entry) => focDeadline(entry.item.foc_date)).filter((value) => value !== null).sort()[0] ?? null;
+  const chosen = deadline ? entries.filter((entry) => focDeadline(entry.item.foc_date) === deadline) : entries;
+  const totalCents = chosen.reduce(
+    (sum, entry) => sum + (entry.variant.price === null ? 0 : Math.round(entry.variant.price * 100)),
+    0
+  );
+  const unpriced = chosen.filter((entry) => entry.variant.price === null).length;
+  return {
+    title: deadline ? `${formatDateFull(deadline)} \u622A\u6B62 \xB7 \u60F3\u8BA2\u5408\u96C6` : "\u60F3\u8BA2\u5408\u96C6 \xB7 \u622A\u6B62\u5F85\u6838\u5B9E",
+    subtitle: `\u5171 ${chosen.length} \u4E2A\u60F3\u9884\u5B9A\u53D8\u4F53`,
+    badge: "\u60F3\u8BA2\u5408\u96C6",
+    items: chosen.map((entry) => ({
+      title: entry.item.title,
+      variantName: entry.variant.name,
+      artist: entry.variant.artist,
+      priceText: entry.variant.price === null ? "\u672A\u5B9A\u4EF7" : formatUsd(Math.round(entry.variant.price * 100)),
+      coverSrc: variantCoverSrc(entry.variant),
+      badgeColor: sharePublisherColor(entry.item.publisher)
+    })),
+    totalText: `\u9884\u8BA1\u603B\u4EF7 ${formatUsd(totalCents)}`,
+    totalNote: unpriced > 0 ? `${unpriced} \u4E2A\u672A\u5B9A\u4EF7\uFF0C\u4E0D\u8BA1\u5165\u603B\u4EF7` : null
+  };
 }
 function normalizeArtistName(name) {
   return name.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
@@ -8093,6 +9901,20 @@ function formatUsd(cents) {
     maximumFractionDigits: 2
   })}`;
 }
+function formatPurchaseMoney(cents, currency = "USD") {
+  const amount = (cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const symbol = {
+    USD: "$",
+    CNY: "\xA5",
+    HKD: "HK$",
+    JPY: "\xA5",
+    EUR: "\u20AC"
+  };
+  return `${symbol[currency]}${amount} ${currency}`;
+}
 function VariantAppreciationBadge({
   variant
 }) {
@@ -8100,7 +9922,7 @@ function VariantAppreciationBadge({
     return null;
   }
   const score = variant.appreciation_score;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "span",
     {
       className: `inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${score >= 60 ? "text-white" : score >= 40 ? "" : "border border-[var(--line)] text-[var(--dim)]"}`,
@@ -8109,7 +9931,7 @@ function VariantAppreciationBadge({
         color: "var(--appreciation-soft-text)"
       } : void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(TrendIcon, { className: "h-3.5 w-3.5" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TrendIcon, { className: "h-3.5 w-3.5" }),
         "\u5355\u5F20\u6F5C\u529B ",
         variant.appreciation_label,
         " \xB7 ",
@@ -8129,8 +9951,8 @@ function VariantSecondaryBadge({ variant }) {
     variant.secondary_sold_date ? formatDate(variant.secondary_sold_date) : null,
     variant.secondary_condition
   ].filter(Boolean).join(" \xB7 ");
-  const chip = /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  const chip = /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "span",
       {
         className: `inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums ${direction === null || direction === "flat" ? "border border-[var(--line)] text-[var(--dim)]" : ""}`,
@@ -8148,9 +9970,9 @@ function VariantSecondaryBadge({ variant }) {
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "mt-1 block leading-snug text-[var(--dim)] tabular-nums", children: detail })
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block leading-snug text-[var(--dim)] tabular-nums", children: detail })
   ] });
-  return variant.secondary_source_url ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return variant.secondary_source_url ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "a",
     {
       href: variant.secondary_source_url,
@@ -8160,7 +9982,7 @@ function VariantSecondaryBadge({ variant }) {
       className: "mt-1 block",
       children: chip
     }
-  ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "mt-1 block", children: chip });
+  ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block", children: chip });
 }
 function bestMarkedVariant(item) {
   const assessed = markedVariants(item).filter(
@@ -8171,7 +9993,7 @@ function bestMarkedVariant(item) {
     (best, variant) => (variant.appreciation_score ?? 0) > (best.appreciation_score ?? 0) ? variant : best
   );
 }
-var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
+var ReleaseCard = (0, import_react4.memo)(function ReleaseCard2({
   item,
   view,
   favoriteArtists,
@@ -8199,7 +10021,7 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
     borderColor: "var(--foc-warn-badge)",
     color: "var(--foc-warn-soft-text)"
   } : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "button",
     {
       type: "button",
@@ -8207,11 +10029,11 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
       "aria-label": `\u67E5\u770B\u300A${item.title}\u300B\u8BE6\u60C5\u548C\u53D8\u4F53\u5C01\u9762${item.character ? `\uFF0C\u504F\u597D\u89D2\u8272 ${item.character}` : ""}${item.artist_preference ? `\uFF0C\u504F\u597D\u753B\u5E08 ${item.artist_preference}` : ""}${item.series_preference ? `\uFF0C\u504F\u597D\u7CFB\u5217 ${item.series_preference}` : ""}${crossHits.map((hit) => `\uFF0C${crossArtistLabel(hit)}`).join("")}${marked > 0 ? `\uFF0C\u5DF2\u6807\u60F3\u9884\u5B9A ${marked} \u4E2A\u53D8\u4F53` : ""}${prevIssueLabel ? `\uFF0C${prevIssueLabel}\uFF0C\u8FD9\u672C\u8FD8\u6CA1\u6807` : ""}${bestMarkedHigh ? `\uFF0C\u5DF2\u6807\u53D8\u4F53\u5355\u5F20\u6F5C\u529B\u9AD8 ${bestMarked.appreciation_score}` : ""}${item.appreciation_score !== null ? `\uFF0C\u5347\u503C\u6F5C\u529B${item.appreciation_label} ${item.appreciation_score}` : ""}${item.midtown_deal ? `\uFF0C\u4E2D\u57CE\u964D\u4EF7 ${item.midtown_deal.discount_percent}%` : ""}${item.buzz_score !== null ? `\uFF0C\u8BA8\u8BBA\u5EA6 ${item.buzz_score}` : ""}`,
       className: "cv-auto flex w-full gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-left transition-colors active:bg-[var(--bg)]",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "span",
           {
             className: `block aspect-[480/738] w-12 shrink-0 self-start overflow-hidden rounded-md bg-[var(--bg)] ${coverSrc2 && !coverFailed ? "border border-[var(--ink)] shadow-[2px_2px_0_0_var(--shadow)]" : "border border-dashed border-[var(--line)]"}`,
-            children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "img",
               {
                 src: coverSrc2,
@@ -8221,16 +10043,16 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                 onError: onCoverError,
                 className: "h-full w-full object-cover object-center"
               }
-            ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "flex h-full w-full items-center justify-center px-0.5 text-center text-xs leading-tight font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762" })
+            ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-full w-full items-center justify-center px-0.5 text-center text-xs leading-tight font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762" })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
             className: "flex w-12 shrink-0 flex-col items-center self-start rounded-lg border border-[var(--line)] bg-[var(--bg)] py-1.5 tabular-nums",
             style: dateTint,
-            children: primary ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            children: primary ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "span",
                 {
                   className: "text-xs font-bold text-[var(--dim)]",
@@ -8241,8 +10063,8 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-tight", children: primary.day }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-tight", children: primary.day }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "text-xs font-bold text-[var(--dim)]",
@@ -8250,17 +10072,17 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                   children: weekday
                 }
               )
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u9884\u5B9A" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display py-1 text-sm leading-tight", children: "\u672A\u516C\u5E03" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u622A\u6B62" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u9884\u5B9A" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display py-1 text-sm leading-tight", children: "\u672A\u516C\u5E03" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u622A\u6B62" })
             ] })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0 flex-1", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display line-clamp-2 leading-snug", children: item.title }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 flex flex-wrap items-center gap-x-1 text-xs text-[var(--dim)] tabular-nums", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0 flex-1", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display line-clamp-2 leading-snug", children: item.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 flex flex-wrap items-center gap-x-1 text-xs text-[var(--dim)] tabular-nums", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "span",
               {
                 className: "font-bold",
@@ -8270,17 +10092,17 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                 children: item.publisher === "Other" ? item.publisher_label : item.publisher
               }
             ),
-            item.character && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
+            item.character && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
               "\xB7",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "inline-flex",
                   style: { color: PREF_META.character.color },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "character" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "character" })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "font-bold",
@@ -8289,17 +10111,17 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                 }
               )
             ] }),
-            item.artist_preference && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
+            item.artist_preference && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
               "\xB7",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "inline-flex",
                   style: { color: PREF_META.artist.color },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist" })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "span",
                 {
                   className: "font-bold",
@@ -8311,17 +10133,17 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                 }
               )
             ] }),
-            item.series_preference && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
+            item.series_preference && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "inline-flex items-center gap-0.5", children: [
               "\xB7",
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "inline-flex",
                   style: { color: PREF_META.series.color },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series" })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "span",
                 {
                   className: "font-bold",
@@ -8333,24 +10155,24 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: `\xB7 ${item.kind} \xB7` }),
-            view === "release" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold whitespace-nowrap text-[var(--text)]", children: countdownLabel(days) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(FocStatusLabel, { item })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: `\xB7 ${item.kind} \xB7` }),
+            view === "release" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold whitespace-nowrap text-[var(--text)]", children: countdownLabel(days) }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FocStatusLabel, { item })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-[var(--dim)] tabular-nums", children: view === "release" ? deadline ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-[var(--dim)] tabular-nums", children: view === "release" ? deadline ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
               "\u9884\u5B9A\u622A\u6B62 ",
               formatDate(deadline),
               " \xB7"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(FocStatusLabel, { item })
-          ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(FocStatusLabel, { item }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FocStatusLabel, { item })
+          ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FocStatusLabel, { item }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
             "\u53D1\u552E ",
             formatDate(item.release_date),
             " \xB7 ",
             countdownLabel(days)
           ] }) }),
-          (marked > 0 || prevIssueLabel) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-1.5", children: [
-            marked > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+          (marked > 0 || prevIssueLabel) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-1.5", children: [
+            marked > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "span",
               {
                 className: "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums",
@@ -8359,14 +10181,14 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                   color: "var(--preorder-soft-text)"
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { filled: true, className: "h-3.5 w-3.5" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { filled: true, className: "h-3.5 w-3.5" }),
                   "\u60F3\u9884\u5B9A ",
                   marked,
                   " \u4E2A\u53D8\u4F53"
                 ]
               }
             ),
-            prevIssueLabel && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+            prevIssueLabel && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
               "span",
               {
                 className: "inline-flex items-center gap-1 rounded-md border border-dashed px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums",
@@ -8376,7 +10198,7 @@ var ReleaseCard = (0, import_react3.memo)(function ReleaseCard2({
                   borderColor: "var(--preorder-badge)"
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { className: "h-3.5 w-3.5" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { className: "h-3.5 w-3.5" }),
                   prevIssueLabel
                 ]
               }
@@ -8392,8 +10214,8 @@ function ReleaseDetail({
   favoriteArtists,
   onClose
 }) {
-  const [viewerIndex, setViewerIndex] = (0, import_react3.useState)(null);
-  const [markError, setMarkError] = (0, import_react3.useState)("");
+  const [viewerIndex, setViewerIndex] = (0, import_react4.useState)(null);
+  const [markError, setMarkError] = (0, import_react4.useState)("");
   const days = daysUntil(item.release_date);
   const deadline = focDeadline(item.foc_date);
   const marked = markedVariants(item);
@@ -8474,20 +10296,20 @@ function ReleaseDetail({
       setMarkError("\u8D2D\u5165\u6807\u8BB0\u6CA1\u4FDD\u5B58\u4E0A\uFF0C\u518D\u70B9\u4E00\u6B21\u8BD5\u8BD5\u3002");
     }
   });
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "div",
     {
       className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
       onClick: onClose,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
             role: "dialog",
@@ -8495,46 +10317,46 @@ function ReleaseDetail({
             "aria-label": `\u300A${item.title}\u300B\u8BE6\u60C5`,
             className: "max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl",
             onClick: (event) => event.stopPropagation(),
-            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "p-4", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-start gap-3", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0 flex-1", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "p-4", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-start gap-3", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0 flex-1", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       PublisherBadge,
                       {
                         publisher: item.publisher,
                         label: item.publisher === "Other" ? item.publisher_label : item.publisher === "DC" ? "DC" : "MARVEL"
                       }
                     ),
-                    item.character && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "character", name: item.character }),
-                    item.artist_preference && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "artist", name: item.artist_preference }),
-                    item.series_preference && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "series", name: item.series_preference }),
-                    crossHits.map((hit) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                    item.character && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "character", name: item.character }),
+                    item.artist_preference && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "artist", name: item.artist_preference }),
+                    item.series_preference && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "series", name: item.series_preference }),
+                    crossHits.map((hit) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                       "span",
                       {
                         className: "inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-white",
                         style: { backgroundColor: PREF_META.artist.badge },
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "min-w-0 break-words", children: crossArtistLabel(hit) })
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "min-w-0 break-words", children: crossArtistLabel(hit) })
                         ]
                       },
                       hit.artist
                     )),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-xs font-bold", children: item.kind })
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md border border-[var(--line)] px-1.5 py-0.5 text-xs font-bold", children: item.kind })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display mt-2 text-xl leading-snug", children: item.title }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-2 flex flex-col gap-1 text-sm tabular-nums", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex flex-wrap items-center gap-x-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u9884\u5B9A\u622A\u6B62\uFF08FOC\uFF09" }),
-                      deadline ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: formatDateFull(deadline) }),
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(FocStatusLabel, { item })
-                      ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-[var(--dim)]", children: "\u672A\u516C\u5E03" })
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display mt-2 text-xl leading-snug", children: item.title }),
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 flex flex-col gap-1 text-sm tabular-nums", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex flex-wrap items-center gap-x-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u9884\u5B9A\u622A\u6B62\uFF08FOC\uFF09" }),
+                      deadline ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: formatDateFull(deadline) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(FocStatusLabel, { item })
+                      ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[var(--dim)]", children: "\u672A\u516C\u5E03" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex flex-wrap items-center gap-x-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u53D1\u552E\u5230\u5E97" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-bold", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex flex-wrap items-center gap-x-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u53D1\u552E\u5230\u5E97" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-bold", children: [
                         formatDateFull(item.release_date),
                         " \xB7",
                         " ",
@@ -8543,9 +10365,9 @@ function ReleaseDetail({
                       ] })
                     ] })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5E97\u91CC\u6BCF\u5468\u65E5\u622A\u6B62\u9884\u5B9A\uFF0C\u8FC7\u4E86\u53EA\u80FD\u7B49\u53D1\u552E\u65E5\u5230\u5E97\u78B0\u8FD0\u6C14\u3002" }),
-                  (item.creators || item.note) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: [item.creators, item.note].filter(Boolean).join(" \xB7 ") }),
-                  previousIssueLabel(item) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5E97\u91CC\u6BCF\u5468\u65E5\u622A\u6B62\u9884\u5B9A\uFF0C\u8FC7\u4E86\u53EA\u80FD\u7B49\u53D1\u552E\u65E5\u5230\u5E97\u78B0\u8FD0\u6C14\u3002" }),
+                  (item.creators || item.note) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: [item.creators, item.note].filter(Boolean).join(" \xB7 ") }),
+                  previousIssueLabel(item) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                     "p",
                     {
                       className: "mt-1 text-xs font-bold",
@@ -8557,7 +10379,7 @@ function ReleaseDetail({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "button",
                   {
                     type: "button",
@@ -8568,7 +10390,13 @@ function ReleaseDetail({
                   }
                 )
               ] }),
-              marked.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-3 flex flex-wrap gap-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                ShareCardButton,
+                {
+                  data: purchasedCount(item) > 0 ? collectionShareData(item) : releaseShareData(item)
+                }
+              ) }),
+              marked.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "p",
                 {
                   role: "status",
@@ -8578,19 +10406,19 @@ function ReleaseDetail({
                     color: "var(--preorder-soft-text)"
                   },
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { filled: true }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-bold tabular-nums", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { filled: true }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-bold tabular-nums", children: [
                       "\u60F3\u9884\u5B9A ",
                       marked.length,
                       " \u4E2A\u53D8\u4F53\uFF1A"
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tabular-nums", children: marked.map(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tabular-nums", children: marked.map(
                       (variant) => `${variant.name}${variant.artist ? `\uFF08${variant.artist}\uFF09` : ""}${variant.price !== null ? ` $${variant.price.toFixed(2)}` : ""}${variant.appreciation_label ? ` \xB7 \u5355\u5F20\u6F5C\u529B${variant.appreciation_label} ${variant.appreciation_score}` : " \xB7 \u5355\u5F20\u6F5C\u529B\u5F85\u8BC4\u4F30"}`
                     ).join("\u3001") })
                   ]
                 }
               ),
-              purchased.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              purchased.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "p",
                 {
                   role: "status",
@@ -8600,20 +10428,20 @@ function ReleaseDetail({
                     color: "var(--on-accent)"
                   },
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckIcon, {}),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-bold tabular-nums", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, {}),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-bold tabular-nums", children: [
                       "\u5DF2\u786E\u5B9A\u8D2D\u5165 ",
                       purchased.length,
                       " \u4E2A\u53D8\u4F53\uFF08\u5DF2\u6536\u85CF\uFF09\uFF1A"
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tabular-nums", children: purchased.map(
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tabular-nums", children: purchased.map(
                       (variant) => `${variant.name}${variant.artist ? `\uFF08${variant.artist}\uFF09` : ""}${variant.price !== null ? ` $${variant.price.toFixed(2)}` : ""}`
                     ).join("\u3001") })
                   ]
                 }
               ),
-              markError && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { role: "alert", className: "mt-2 text-sm font-bold text-[var(--marvel)]", children: markError }),
-              item.midtown_deal && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              markError && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { role: "alert", className: "mt-2 text-sm font-bold text-[var(--marvel)]", children: markError }),
+              item.midtown_deal && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "a",
                 {
                   href: item.midtown_deal.product_url,
@@ -8622,23 +10450,23 @@ function ReleaseDetail({
                   "aria-label": `\u8FD9\u672C\u5728\u4E2D\u57CE\u964D\u4EF7 ${item.midtown_deal.discount_percent}%\uFF0C\u73B0\u4EF7 ${money(item.midtown_deal.sale_price)}\uFF0C\u53BB\u4E2D\u57CE\u770B`,
                   className: "mt-4 flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-1.5 py-0.5 text-xs font-bold whitespace-nowrap text-white tabular-nums", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-1.5 py-0.5 text-xs font-bold whitespace-nowrap text-white tabular-nums", children: [
                       "\u4E2D\u57CE -",
                       item.midtown_deal.discount_percent,
                       "%"
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-sm tabular-nums", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-sm tabular-nums", children: [
                       "\u73B0\u4EF7",
                       " ",
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-base text-[var(--marvel)]", children: money(item.midtown_deal.sale_price) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-base text-[var(--marvel)]", children: money(item.midtown_deal.sale_price) }),
                       " ",
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-[var(--dim)] line-through", children: money(item.midtown_deal.original_price) })
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[var(--dim)] line-through", children: money(item.midtown_deal.original_price) })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-xs font-bold whitespace-nowrap", children: "\u53BB\u4E2D\u57CE\xA0\u2197" })
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-xs font-bold whitespace-nowrap", children: "\u53BB\u4E2D\u57CE\xA0\u2197" })
                   ]
                 }
               ),
-              item.buzz_score !== null && item.buzz_label ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              item.buzz_score !== null && item.buzz_label ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 BuzzDetails,
                 {
                   score: item.buzz_score,
@@ -8647,18 +10475,18 @@ function ReleaseDetail({
                   checkedAt: item.buzz_checked_at,
                   color: item.publisher === "DC" ? "var(--dc)" : item.publisher === "Marvel" ? "var(--marvel)" : "var(--accent)"
                 }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-3 text-xs text-[var(--dim)]", children: "\u8BA8\u8BBA\u5EA6\u8FD8\u6CA1\u67E5\uFF1B\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u67E5\u3002" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(AppreciationDetails, { item }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("h4", { className: "font-display mt-5 text-base", children: [
+              ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-3 text-xs text-[var(--dim)]", children: "\u8BA8\u8BBA\u5EA6\u8FD8\u6CA1\u67E5\uFF1B\u53EF\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u8865\u67E5\u3002" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(AppreciationDetails, { item }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h4", { className: "font-display mt-5 text-base", children: [
                 "\u5C01\u9762\u753B\u5ECA",
-                item.variants.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "ml-2 text-xs font-normal text-[var(--dim)]", children: [
+                item.variants.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-2 text-xs font-normal text-[var(--dim)]", children: [
                   "\u5171 ",
                   item.variants.length,
                   " \u4E2A\u53D8\u4F53 \xB7 \u70B9\u5F00\u5168\u5C4F \xB7 \u661F\u6807\u60F3\u9884\u5B9A \xB7 \u5BF9\u52FE\u5DF2\u786E\u5B9A\u8D2D\u5165\uFF08\u5165\u5DF2\u6536\u85CF\uFF09 \xB7 \u7EFF\u6807\u662F\u5355\u5F20\u6F5C\u529B",
                   crossHits.length > 0 && " \xB7 \u7D2B\u6846\u662F\u504F\u597D\u753B\u5E08\u753B\u7684\u90A3\u5F20"
                 ] })
               ] }),
-              item.variants.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-2 rounded-xl border border-dashed border-[var(--line)] bg-[var(--bg)] px-3 py-4 text-center text-sm text-[var(--dim)]", children: "\u53D8\u4F53\u5C01\u9762\u6682\u7F3A" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3", children: item.variants.map((variant, index) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              item.variants.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-2 rounded-xl border border-dashed border-[var(--line)] bg-[var(--bg)] px-3 py-4 text-center text-sm text-[var(--dim)]", children: "\u53D8\u4F53\u5C01\u9762\u6682\u7F3A" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3", children: item.variants.map((variant, index) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 VariantCover,
                 {
                   item,
@@ -8676,7 +10504,7 @@ function ReleaseDetail({
                 },
                 variant.name
               )) }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                 "a",
                 {
                   href: item.source_url,
@@ -8694,7 +10522,7 @@ function ReleaseDetail({
             ] })
           }
         ),
-        viewerIndex !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        viewerIndex !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           VariantViewer,
           {
             item,
@@ -8719,8 +10547,8 @@ function VariantCover({
   const [imgFailed, onImgError] = useImageFailed(src);
   const marked = variant.want_preorder;
   const bought = variant.purchased;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("figure", { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("figure", { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "button",
       {
         type: "button",
@@ -8732,7 +10560,7 @@ function VariantCover({
           borderWidth: 2,
           boxShadow: `3px 3px 0 0 ${PREF_META.artist.badge}`
         } : void 0,
-        children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "img",
           {
             src,
@@ -8742,21 +10570,21 @@ function VariantCover({
             onError: onImgError,
             className: "h-full w-full object-cover object-center"
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "flex h-full w-full items-center justify-center p-3 text-center text-xs font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762\u56FE" }) })
+        ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-full w-full items-center justify-center p-3 text-center text-xs font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762\u56FE" }) })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("figcaption", { className: "pt-1.5 text-xs leading-snug", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: variant.name }),
-      variant.kind && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-1 rounded-md border border-[var(--line)] px-1 py-px text-xs font-bold", children: variant.kind }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block text-[var(--dim)] tabular-nums", children: [variant.artist, variant.price !== null ? `$${variant.price.toFixed(2)}` : null].filter(Boolean).join(" \xB7 ") }),
-      crossArtist && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("figcaption", { className: "pt-1.5 text-xs leading-snug", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: variant.name }),
+      variant.kind && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-1 rounded-md border border-[var(--line)] px-1 py-px text-xs font-bold", children: variant.kind }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block text-[var(--dim)] tabular-nums", children: [variant.artist, variant.price !== null ? `$${variant.price.toFixed(2)}` : null].filter(Boolean).join(" \xB7 ") }),
+      crossArtist && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "span",
         {
           className: "mt-1 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-white",
           style: { backgroundColor: PREF_META.artist.badge },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist" }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "min-w-0 break-words", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "min-w-0 break-words", children: [
               "\u504F\u597D\u753B\u5E08 \xB7 ",
               crossArtist,
               " \u4E5F\u753B\u4E86\u8FD9\u5F20"
@@ -8764,13 +10592,13 @@ function VariantCover({
           ]
         }
       ),
-      variant.appreciation_score !== null ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "mt-1 block", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(VariantAppreciationBadge, { variant }),
-        variant.appreciation_basis && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "mt-1 block leading-snug text-[var(--dim)]", children: variant.appreciation_basis })
-      ] }) : marked && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "mt-1 block text-[var(--dim)]", children: "\u5355\u5F20\u6F5C\u529B\u5F85\u8BC4\u4F30\uFF0C\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(VariantSecondaryBadge, { variant })
+      variant.appreciation_score !== null ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "mt-1 block", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(VariantAppreciationBadge, { variant }),
+        variant.appreciation_basis && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block leading-snug text-[var(--dim)]", children: variant.appreciation_basis })
+      ] }) : marked && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block text-[var(--dim)]", children: "\u5355\u5F20\u6F5C\u529B\u5F85\u8BC4\u4F30\uFF0C\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u8865" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(VariantSecondaryBadge, { variant })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -8784,19 +10612,19 @@ function VariantCover({
         } : void 0,
         className: `mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border px-3 text-[13px] font-bold whitespace-nowrap transition-colors ${marked ? "" : "border-[var(--line)] bg-[var(--chip)] text-[var(--dim)]"}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "span",
             {
               className: "inline-flex",
               style: marked ? void 0 : { color: "var(--preorder)" },
-              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StarIcon, { filled: marked })
+              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StarIcon, { filled: marked })
             }
           ),
           marked ? "\u5DF2\u6807\u60F3\u9884\u5B9A" : "\u60F3\u9884\u5B9A"
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -8805,7 +10633,7 @@ function VariantCover({
         onClick: onTogglePurchased,
         className: `mt-1.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border px-3 text-[13px] font-bold whitespace-nowrap transition-colors ${bought ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--line)] bg-[var(--chip)] text-[var(--dim)]"}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CheckIcon, {}),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CheckIcon, {}),
           bought ? "\u5DF2\u786E\u5B9A\u8D2D\u5165" : "\u786E\u5B9A\u8D2D\u5165"
         ]
       }
@@ -8818,16 +10646,16 @@ function VariantViewer({
   crossArtistByVariant,
   onClose
 }) {
-  const scrollerRef = (0, import_react3.useRef)(null);
-  const [index, setIndex] = (0, import_react3.useState)(initialIndex);
+  const scrollerRef = (0, import_react4.useRef)(null);
+  const [index, setIndex] = (0, import_react4.useState)(initialIndex);
   const variants = item.variants;
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const scroller = scrollerRef.current;
     if (scroller) {
       scroller.scrollLeft = initialIndex * scroller.clientWidth;
     }
   }, [initialIndex]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") {
         event.stopPropagation();
@@ -8847,7 +10675,7 @@ function VariantViewer({
     });
   };
   const current = variants[index];
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "div",
     {
       role: "dialog",
@@ -8856,7 +10684,7 @@ function VariantViewer({
       className: "fixed inset-0 z-[60] bg-black text-white",
       onClick: (event) => event.stopPropagation(),
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
             ref: scrollerRef,
@@ -8869,11 +10697,11 @@ function VariantViewer({
             className: "h-scroll flex h-full snap-x snap-mandatory",
             children: variants.map((variant, variantIndex) => {
               const src = Math.abs(variantIndex - index) <= 1 ? variantCoverSrc(variant) : null;
-              return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "div",
                 {
                   className: "flex h-full w-full shrink-0 snap-center items-center justify-center px-2 py-14",
-                  children: src ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                  children: src ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "img",
                     {
                       src,
@@ -8882,7 +10710,7 @@ function VariantViewer({
                       decoding: "async",
                       className: "max-h-full max-w-full object-contain"
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "text-sm font-bold text-white/70", children: [
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "text-sm font-bold text-white/70", children: [
                     variant.name,
                     " \u6682\u65E0\u5C01\u9762\u56FE"
                   ] })
@@ -8892,7 +10720,7 @@ function VariantViewer({
             })
           }
         ),
-        current && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "absolute right-0 bottom-safe-offset-4 left-0 px-4 text-center text-sm font-bold", children: [
+        current && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "absolute right-0 bottom-safe-offset-4 left-0 px-4 text-center text-sm font-bold", children: [
           current.name,
           crossArtistByVariant.get(current.name) && ` \xB7 \u504F\u597D\u753B\u5E08 ${crossArtistByVariant.get(current.name)} \u4E5F\u753B\u4E86\u8FD9\u5F20`,
           current.want_preorder && " \xB7 \u2605 \u60F3\u9884\u5B9A",
@@ -8902,13 +10730,13 @@ function VariantViewer({
           current.kind && ` \xB7 ${current.kind}`,
           current.artist && ` \xB7 ${current.artist}`,
           current.price !== null && ` \xB7 $${current.price.toFixed(2)}`,
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "ml-2 text-xs text-white/70 tabular-nums", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-2 text-xs text-white/70 tabular-nums", children: [
             index + 1,
             " / ",
             variants.length
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -8918,7 +10746,7 @@ function VariantViewer({
             children: "\xD7"
           }
         ),
-        index > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        index > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -8928,7 +10756,7 @@ function VariantViewer({
             children: "\u2039"
           }
         ),
-        index < variants.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        index < variants.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -8951,19 +10779,19 @@ function SeriesKeySheet({
     queryFn: () => api.list_series_key_issues({ series })
   });
   const items = query.data?.items ?? [];
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "div",
     {
       className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
       onClick: onClose,
-      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "div",
         {
           role: "dialog",
@@ -8971,24 +10799,24 @@ function SeriesKeySheet({
           "aria-label": `${series} \u9AD8\u4EF7\u671F\u520A`,
           className: "max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl",
           onClick: (event) => event.stopPropagation(),
-          children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "px-5 pt-5 pb-safe-offset-5", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-start gap-3", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "px-5 pt-5 pb-safe-offset-5", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-start gap-3", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "span",
                 {
                   className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white",
                   style: { backgroundColor: PREF_META.series.badge },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0 flex-1", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("h2", { className: "font-display text-xl leading-snug", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0 flex-1", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h2", { className: "font-display text-xl leading-snug", children: [
                   series,
                   " \u9AD8\u4EF7\u671F\u520A"
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5173\u952E\u671F\u53F7\u3001\u9996\u767B\u573A\u3001\u9AD8\u4EF7\u4E0E\u72EC\u5360\u53D8\u4F53\u3002\u4EF7\u683C\u662F\u6700\u8FD1\u53EF\u9760\u6210\u4EA4\u4EF7\u548C\u6765\u6E90\u4F30\u503C\uFF0C\u7531 DSH \u52A9\u624B\u67E5\u8BC1\u540E\u66F4\u65B0\uFF0C\u53EA\u5C55\u793A\u4E0D\u63A8\u8350\u8D2D\u4E70\u3002" })
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs text-[var(--dim)]", children: "\u5173\u952E\u671F\u53F7\u3001\u9996\u767B\u573A\u3001\u9AD8\u4EF7\u4E0E\u72EC\u5360\u53D8\u4F53\u3002\u4EF7\u683C\u662F\u6700\u8FD1\u53EF\u9760\u6210\u4EA4\u4EF7\u548C\u6765\u6E90\u4F30\u503C\uFF0C\u7531 DSH \u52A9\u624B\u67E5\u8BC1\u540E\u66F4\u65B0\uFF0C\u53EA\u5C55\u793A\u4E0D\u63A8\u8350\u8D2D\u4E70\u3002" })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -8999,13 +10827,13 @@ function SeriesKeySheet({
                 }
               )
             ] }),
-            query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "py-12 text-center text-sm text-[var(--dim)]", children: [
+            query.isPending ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "py-12 text-center text-sm text-[var(--dim)]", children: [
               "\u6B63\u5728\u8BFB ",
               series,
               " \u7684\u9AD8\u4EF7\u671F\u520A\u2026"
-            ] }) : query.isError ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-12 text-center", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u9AD8\u4EF7\u671F\u520A\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            ] }) : query.isError ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-12 text-center", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u9AD8\u4EF7\u671F\u520A\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                 "button",
                 {
                   type: "button",
@@ -9014,11 +10842,11 @@ function SeriesKeySheet({
                   children: "\u91CD\u65B0\u52A0\u8F7D"
                 }
               )
-            ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "py-12 text-center text-sm leading-relaxed text-[var(--dim)]", children: [
+            ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "py-12 text-center text-sm leading-relaxed text-[var(--dim)]", children: [
               "\u8FD8\u6CA1\u67E5\u5230 ",
               series,
               " \u7684\u9AD8\u4EF7\u671F\u520A\u3002\u6BCF\u65E5 09:15 \u7684\u7A97\u53E3\u5237\u65B0\u4F1A\u6309\u5230\u671F\u60C5\u51B5\u6D3E\u67E5\u4EF7\u4EFB\u52A1\uFF08CovrPrice \u70ED\u699C\u3001eBay \u6210\u4EA4\uFF09\uFF0C\u67E5\u5230\u540E\u5199\u56DE\u4F1A\u663E\u793A\u5728\u8FD9\u91CC\uFF1B\u4E4B\u540E\u7684\u4EF7\u683C\u53EF\u7531 DSH \u52A9\u624B\u590D\u67E5\u66F4\u65B0\u3002"
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-4 flex flex-col gap-3", children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(SeriesKeyCard, { item }, item.id)) })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-4 flex flex-col gap-3", children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SeriesKeyCard, { item }, item.id)) })
           ] })
         }
       )
@@ -9036,17 +10864,17 @@ function isHomepageSource(url) {
     return true;
   }
 }
-var SeriesKeyCard = (0, import_react3.memo)(function SeriesKeyCard2({
+var SeriesKeyCard = (0, import_react4.memo)(function SeriesKeyCard2({
   item
 }) {
   const coverSrc2 = item.cover_url ?? (item.cover_asset ? BUNDLED_VARIANT_COVERS[item.cover_asset] ?? null : null);
   const [coverFailed, onCoverError] = useImageFailed(coverSrc2);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("article", { className: "flex gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("article", { className: "flex gap-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "span",
       {
         className: `block aspect-[480/738] w-16 shrink-0 self-start overflow-hidden rounded-md bg-[var(--surface)] ${coverSrc2 && !coverFailed ? "border border-[var(--ink)] shadow-[2px_2px_0_0_var(--shadow)]" : "border border-dashed border-[var(--line)]"}`,
-        children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        children: coverSrc2 && !coverFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "img",
           {
             src: coverSrc2,
@@ -9056,30 +10884,30 @@ var SeriesKeyCard = (0, import_react3.memo)(function SeriesKeyCard2({
             onError: onCoverError,
             className: "h-full w-full object-cover object-center"
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "flex h-full w-full items-center justify-center px-0.5 text-center text-xs leading-tight font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762" })
+        ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "flex h-full w-full items-center justify-center px-0.5 text-center text-xs leading-tight font-bold text-[var(--dim)]", children: "\u6682\u65E0\u5C01\u9762" })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "min-w-0 flex-1", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "min-w-0 flex-1", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-1.5", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "span",
           {
             className: "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-white",
             style: { backgroundColor: PREF_META.series.badge },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series" }),
               item.kind
             ]
           }
         ),
-        item.trend_percent !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        item.trend_percent !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "span",
           {
             role: "img",
             "aria-label": `\u6DA8\u5E45 ${item.trend_percent > 0 ? "+" : ""}${Number(item.trend_percent.toFixed(1))}%${item.trend_basis ? `\uFF0C${item.trend_basis}` : ""}`,
             className: `inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${item.trend_percent > 0 ? "bg-[var(--marvel-soft)] text-[var(--marvel-soft-text)]" : item.trend_percent < 0 ? "bg-[var(--appreciation-soft)] text-[var(--appreciation-soft-text)]" : "bg-[var(--chip)] text-[var(--dim)]"}`,
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: item.trend_percent > 0 ? "\u2191" : item.trend_percent < 0 ? "\u2193" : "\u2192" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: item.trend_percent > 0 ? "\u2191" : item.trend_percent < 0 ? "\u2193" : "\u2192" }),
               item.trend_percent > 0 ? "+" : "",
               Number(item.trend_percent.toFixed(1)),
               "%"
@@ -9087,23 +10915,23 @@ var SeriesKeyCard = (0, import_react3.memo)(function SeriesKeyCard2({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display mt-1.5 leading-snug", children: item.title }),
-      item.note && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-[13px] leading-relaxed text-[var(--dim)]", children: item.note }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums", children: [
-        item.price_cents !== null ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(import_jsx_runtime5.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u6700\u8FD1\u6210\u4EA4" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-xl leading-none text-[var(--marvel)]", children: keyPriceText(item.price_cents) })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-sm font-bold text-[var(--dim)]", children: "\u6682\u65E0\u53EF\u9760\u6210\u4EA4\u4EF7" }),
-        item.fmv_cents !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "text-[13px] text-[var(--dim)]", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display mt-1.5 leading-snug", children: item.title }),
+      item.note && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-[13px] leading-relaxed text-[var(--dim)]", children: item.note }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums", children: [
+        item.price_cents !== null ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold text-[var(--dim)]", children: "\u6700\u8FD1\u6210\u4EA4" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-xl leading-none text-[var(--marvel)]", children: keyPriceText(item.price_cents) })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-sm font-bold text-[var(--dim)]", children: "\u6682\u65E0\u53EF\u9760\u6210\u4EA4\u4EF7" }),
+        item.fmv_cents !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "text-[13px] text-[var(--dim)]", children: [
           "\u4F30\u503C ",
           keyPriceText(item.fmv_cents)
         ] }),
-        item.condition && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-[13px] text-[var(--dim)]", children: item.condition })
+        item.condition && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[13px] text-[var(--dim)]", children: item.condition })
       ] }),
-      item.trend_basis && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: item.trend_basis }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
+      item.trend_basis && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-0.5 text-xs text-[var(--dim)]", children: item.trend_basis }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
         "\u6765\u6E90\uFF1A",
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "a",
           {
             href: item.source_url,
@@ -9117,14 +10945,14 @@ var SeriesKeyCard = (0, import_react3.memo)(function SeriesKeyCard2({
             ]
           }
         ),
-        isHomepageSource(item.source_url) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-1 rounded border border-dashed border-[var(--line)] px-1 py-0.5 text-[11px] font-bold", children: "\u6765\u6E90\u4EC5\u9996\u9875 \xB7 \u6210\u4EA4\u9875\u5F85\u8865" }),
-        item.source_date && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: ` \xB7 ${formatDateYMD(item.source_date)}` }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: ` \xB7 \u67E5\u4E8E ${formatDateYMD(item.checked_at)}` })
+        isHomepageSource(item.source_url) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-1 rounded border border-dashed border-[var(--line)] px-1 py-0.5 text-[11px] font-bold", children: "\u6765\u6E90\u4EC5\u9996\u9875 \xB7 \u6210\u4EA4\u9875\u5F85\u8865" }),
+        item.source_date && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: ` \xB7 ${formatDateYMD(item.source_date)}` }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: ` \xB7 \u67E5\u4E8E ${formatDateYMD(item.checked_at)}` })
       ] })
     ] })
   ] });
 });
-var HotComics = (0, import_react3.memo)(function HotComics2({
+var HotComics = (0, import_react4.memo)(function HotComics2({
   data,
   loading,
   error,
@@ -9134,19 +10962,19 @@ var HotComics = (0, import_react3.memo)(function HotComics2({
   onOpenPrefs
 }) {
   const items = data?.items ?? [];
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u8FD1\u671F\u70ED\u7092", className: "pt-2", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "pt-1 text-xs text-[var(--dim)]", children: "\u4E8C\u624B\u5E02\u573A\u4EF7\u683C\u8BB0\u5F55\uFF0C\u6CE2\u52A8\u5927\uFF0C\u53EA\u5C55\u793A\u4E0D\u63A8\u8350\u8D2D\u4E70\u3002" }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-center gap-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u8FD1\u671F\u70ED\u7092", className: "pt-2", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "pt-1 text-xs text-[var(--dim)]", children: "\u4E8C\u624B\u5E02\u573A\u4EF7\u683C\u8BB0\u5F55\uFF0C\u6CE2\u52A8\u5927\uFF0C\u53EA\u5C55\u793A\u4E0D\u63A8\u8350\u8D2D\u4E70\u3002" }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-center gap-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "span",
           {
             className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white",
             style: { backgroundColor: PREF_META.series.badge },
-            children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
+            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series", className: "h-5 w-5" })
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "h3",
           {
             className: "font-display text-lg",
@@ -9155,8 +10983,8 @@ var HotComics = (0, import_react3.memo)(function HotComics2({
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: "\u70B9\u5F00\u770B\u8BE5\u7CFB\u5217\u5173\u952E\u671F\u53F7\u3001\u9996\u767B\u573A\u548C\u9AD8\u4EF7\u53D8\u4F53\u7684\u6700\u8FD1\u6210\u4EA4\u4EF7\uFF0C\u7531 DSH \u52A9\u624B\u67E5\u8BC1\u540E\u66F4\u65B0\u3002" }),
-      series.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-3 flex flex-wrap gap-2", children: series.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1.5 text-xs text-[var(--dim)]", children: "\u70B9\u5F00\u770B\u8BE5\u7CFB\u5217\u5173\u952E\u671F\u53F7\u3001\u9996\u767B\u573A\u548C\u9AD8\u4EF7\u53D8\u4F53\u7684\u6700\u8FD1\u6210\u4EA4\u4EF7\uFF0C\u7531 DSH \u52A9\u624B\u67E5\u8BC1\u540E\u66F4\u65B0\u3002" }),
+      series.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-3 flex flex-wrap gap-2", children: series.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "button",
         {
           type: "button",
@@ -9165,15 +10993,15 @@ var HotComics = (0, import_react3.memo)(function HotComics2({
           className: "flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ink)] px-3.5 text-sm font-bold text-white",
           style: { backgroundColor: PREF_META.series.badge },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "series", className: "h-4 w-4" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "series", className: "h-4 w-4" }),
             name,
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: "\u9AD8\u4EF7\u671F\u520A \u203A" })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: "\u9AD8\u4EF7\u671F\u520A \u203A" })
           ]
         },
         name
-      )) }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 text-sm text-[var(--dim)]", children: [
+      )) }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 text-sm text-[var(--dim)]", children: [
         "\u8FD8\u6CA1\u6536\u85CF\u7CFB\u5217\u3002",
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -9185,9 +11013,9 @@ var HotComics = (0, import_react3.memo)(function HotComics2({
         "\uFF08\u5982 \u793A\u4F8B\u7CFB\u5217\uFF09\uFF0C\u65B0\u520A\u8FDB\u65E5\u5386\uFF0C\u9AD8\u4EF7\u671F\u520A\u5728\u8FD9\u91CC\u770B\u3002"
       ] })
     ] }),
-    loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u6700\u8FD1\u4EC0\u4E48\u88AB\u7092\u8D77\u6765\u4E86\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u70ED\u7092\u8BB0\u5F55\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    loading ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u6700\u8FD1\u4EC0\u4E48\u88AB\u7092\u8D77\u6765\u4E86\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u70ED\u7092\u8BB0\u5F55\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -9196,7 +11024,7 @@ var HotComics = (0, import_react3.memo)(function HotComics2({
           children: "\u91CD\u65B0\u52A0\u8F7D"
         }
       )
-    ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "py-16 text-center text-sm text-[var(--dim)]", children: "\u8FD8\u6CA1\u6709\u70ED\u7092\u8BB0\u5F55\uFF1B\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-3 flex flex-col gap-3", children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(HotComicCard, { item }, item.id)) })
+    ] }) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "py-16 text-center text-sm text-[var(--dim)]", children: "\u8FD8\u6CA1\u6709\u70ED\u7092\u8BB0\u5F55\uFF1B\u5728\u5BF9\u8BDD\u91CC\u8BF4\u300C\u5E2E\u6211\u66F4\u65B0\u6F2B\u753B\u5899\u300D\u8BA9 DSH \u52A9\u624B\u67E5\u8BC1\u5199\u56DE\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-3 flex flex-col gap-3", children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(HotComicCard, { item }, item.id)) })
   ] });
 });
 function HotTrendRow({ trend }) {
@@ -9204,27 +11032,27 @@ function HotTrendRow({ trend }) {
   const word = trend.direction === "up" ? "\u6DA8" : trend.direction === "down" ? "\u8DCC" : "\u6301\u5E73";
   const percentText = trend.percent === null ? trend.direction === "flat" ? "\u6301\u5E73" : word : `${trend.percent > 0 ? "+" : ""}${Number(trend.percent.toFixed(1))}%`;
   const chipClass = trend.direction === "up" ? "bg-[var(--marvel-soft)] text-[var(--marvel-soft-text)]" : trend.direction === "down" ? "bg-[var(--appreciation-soft)] text-[var(--appreciation-soft-text)]" : "bg-[var(--chip)] text-[var(--dim)]";
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "span",
       {
         role: "img",
         "aria-label": `\u8D70\u52BF${word}${trend.percent === null ? "" : ` ${percentText}`}\uFF0C${trend.basis}`,
         className: `inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold ${chipClass}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", children: arrow }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", children: arrow }),
           percentText
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: trend.basis })
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: trend.basis })
   ] });
 }
-var HotComicCard = (0, import_react3.memo)(function HotComicCard2({ item }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("article", { className: "cv-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-start gap-3", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display min-w-0 flex-1 leading-snug", children: item.title }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+var HotComicCard = (0, import_react4.memo)(function HotComicCard2({ item }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("article", { className: "cv-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-start gap-3", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display min-w-0 flex-1 leading-snug", children: item.title }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         PublisherBadge,
         {
           publisher: item.publisher,
@@ -9232,18 +11060,18 @@ var HotComicCard = (0, import_react3.memo)(function HotComicCard2({ item }) {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 text-sm leading-relaxed", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: "\u4E3A\u4EC0\u4E48\u70ED\uFF1A" }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 text-sm leading-relaxed", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: "\u4E3A\u4EC0\u4E48\u70ED\uFF1A" }),
       item.reason
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 text-sm leading-relaxed tabular-nums", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold text-[var(--marvel)]", children: "\u4EF7\u683C\uFF1A" }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 text-sm leading-relaxed tabular-nums", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--marvel)]", children: "\u4EF7\u683C\uFF1A" }),
       item.price_evidence
     ] }),
-    item.trend && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(HotTrendRow, { trend: item.trend }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
+    item.trend && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(HotTrendRow, { trend: item.trend }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 text-xs leading-relaxed text-[var(--dim)] tabular-nums", children: [
       "\u6765\u6E90\uFF1A",
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "a",
         {
           href: item.source_url,
@@ -9257,12 +11085,12 @@ var HotComicCard = (0, import_react3.memo)(function HotComicCard2({ item }) {
           ]
         }
       ),
-      item.source_date && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 ${formatDateYMD(item.source_date)}` }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 \u67E5\u4E8E ${formatDateYMD(item.checked_at)}` })
+      item.source_date && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 ${formatDateYMD(item.source_date)}` }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 \u67E5\u4E8E ${formatDateYMD(item.checked_at)}` })
     ] })
   ] });
 });
-var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
+var MidtownDeals = (0, import_react4.memo)(function MidtownDeals2({
   data,
   loading,
   error,
@@ -9271,9 +11099,9 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
   favoriteArtists,
   favoriteSeries
 }) {
-  const [dealSel, setDealSel] = (0, import_react3.useState)({});
-  const [mineOnly, setMineOnly] = (0, import_react3.useState)(false);
-  const [dealFilterOpen, setDealFilterOpen] = (0, import_react3.useState)(false);
+  const [dealSel, setDealSel] = (0, import_react4.useState)({});
+  const [mineOnly, setMineOnly] = (0, import_react4.useState)(false);
+  const [dealFilterOpen, setDealFilterOpen] = (0, import_react4.useState)(false);
   const dealFilterCount = filterCount(dealSel);
   const allDeals = data?.deals ?? [];
   const shown = allDeals.filter((deal) => {
@@ -9302,8 +11130,8 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
     return true;
   });
   const promo = data?.promo ?? null;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u4E2D\u57CE\u964D\u4EF7", className: "pt-3", children: [
-    promo && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u4E2D\u57CE\u964D\u4EF7", className: "pt-3", children: [
+    promo && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "a",
       {
         href: promo.url,
@@ -9312,29 +11140,29 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
         "aria-label": `\u4E2D\u57CE\u5168\u7AD9\u5927\u4FC3\uFF1A${promo.title}\uFF0C\u70B9\u5F00\u53BB\u4E2D\u57CE\u770B\u770B`,
         className: "block rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "flex flex-wrap items-center gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-2 py-0.5 text-xs font-bold text-white", children: "\u5168\u7AD9\u5927\u4FC3" }),
-            promo.discount_percent !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-display text-lg text-[var(--marvel)] tabular-nums", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "flex flex-wrap items-center gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-2 py-0.5 text-xs font-bold text-white", children: "\u5168\u7AD9\u5927\u4FC3" }),
+            promo.discount_percent !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-display text-lg text-[var(--marvel)] tabular-nums", children: [
               "\u6700\u9AD8 ",
               promo.discount_percent,
               "% off"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display mt-1 block text-base", children: promo.title }),
-          promo.subtitle && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "mt-0.5 block text-sm text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display mt-1 block text-base", children: promo.title }),
+          promo.subtitle && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "mt-0.5 block text-sm text-[var(--dim)]", children: [
             promo.subtitle,
             "\xA0\u2197"
           ] })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "nav",
       {
         "aria-label": "\u964D\u4EF7\u7B5B\u9009",
         className: "flex flex-wrap items-center gap-2 py-3",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -9347,7 +11175,7 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
               children: "\u5168\u90E8"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "button",
             {
               type: "button",
@@ -9358,7 +11186,7 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
               children: "\u6211\u7684"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             FilterButton,
             {
               count: dealFilterCount,
@@ -9366,13 +11194,13 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
               onClear: () => setDealSel({})
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-xs text-[var(--dim)]", children: "\u4EF7\u683C\u4EE5\u5546\u54C1\u9875\u4E3A\u51C6" })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-xs text-[var(--dim)]", children: "\u4EF7\u683C\u4EE5\u5546\u54C1\u9875\u4E3A\u51C6" })
         ]
       }
     ),
-    loading ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u4E2D\u57CE\u4ECA\u5929\u964D\u4E86\u4EC0\u4E48\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u964D\u4EF7\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    loading ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ListSkeleton, { label: "\u6B63\u5728\u770B\u4E2D\u57CE\u4ECA\u5929\u964D\u4E86\u4EC0\u4E48\u2026" }) : error ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: "\u964D\u4EF7\u6CA1\u52A0\u8F7D\u51FA\u6765\u3002" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -9381,9 +11209,9 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
           children: "\u91CD\u65B0\u52A0\u8F7D"
         }
       )
-    ] }) : shown.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "py-16 text-center", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "text-sm text-[var(--dim)]", children: !mineOnly && dealFilterCount === 0 ? "\u4ECA\u5929\u8FD8\u6CA1\u6709\u503C\u5F97\u62A5\u7684\u964D\u4EF7\u3002" : mineOnly && dealFilterCount === 0 ? "\u73B0\u5728\u6CA1\u6709\u547D\u4E2D\u4F60\u504F\u597D\u6216\u65E5\u5386\u7684\u964D\u4EF7\uFF0C\u4EF7\u683C\u4EE5\u5546\u54C1\u9875\u4E3A\u51C6\u3002" : "\u6CA1\u6709\u7B26\u5408\u73B0\u5728\u7B5B\u9009\u7684\u964D\u4EF7\u3002" }),
-      (mineOnly || dealFilterCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    ] }) : shown.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "py-16 text-center", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-sm text-[var(--dim)]", children: !mineOnly && dealFilterCount === 0 ? "\u4ECA\u5929\u8FD8\u6CA1\u6709\u503C\u5F97\u62A5\u7684\u964D\u4EF7\u3002" : mineOnly && dealFilterCount === 0 ? "\u73B0\u5728\u6CA1\u6709\u547D\u4E2D\u4F60\u504F\u597D\u6216\u65E5\u5386\u7684\u964D\u4EF7\uFF0C\u4EF7\u683C\u4EE5\u5546\u54C1\u9875\u4E3A\u51C6\u3002" : "\u6CA1\u6709\u7B26\u5408\u73B0\u5728\u7B5B\u9009\u7684\u964D\u4EF7\u3002" }),
+      (mineOnly || dealFilterCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
         "button",
         {
           type: "button",
@@ -9395,8 +11223,8 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
           children: "\u6E05\u9664\u7B5B\u9009\uFF0C\u770B\u5168\u90E8"
         }
       )
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "flex flex-col gap-3", children: shown.map((deal) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DealCard, { deal }, deal.id)) }),
-    dealFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "flex flex-col gap-3", children: shown.map((deal) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(DealCard, { deal }, deal.id)) }),
+    dealFilterOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       FilterSheet,
       {
         title: "\u7B5B\u9009\u964D\u4EF7",
@@ -9449,7 +11277,7 @@ var MidtownDeals = (0, import_react3.memo)(function MidtownDeals2({
   ] });
 });
 function useImageFailed(src) {
-  const [failedSrc, setFailedSrc] = (0, import_react3.useState)(null);
+  const [failedSrc, setFailedSrc] = (0, import_react4.useState)(null);
   return [src !== null && failedSrc === src, () => setFailedSrc(src)];
 }
 function dealCoverSrc(deal) {
@@ -9472,10 +11300,10 @@ function formatExpiry(iso) {
   }).format(date);
   return `${parts} \u7F8E\u4E1C\u622A\u6B62`;
 }
-var DealCard = (0, import_react3.memo)(function DealCard2({ deal }) {
+var DealCard = (0, import_react4.memo)(function DealCard2({ deal }) {
   const src = dealCoverSrc(deal);
   const [imgFailed, onImgError] = useImageFailed(src);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "a",
     {
       href: deal.product_url,
@@ -9484,7 +11312,7 @@ var DealCard = (0, import_react3.memo)(function DealCard2({ deal }) {
       "aria-label": `\u53BB\u4E2D\u57CE\u770B\u300A${deal.title}\u300B\uFF0C\u73B0\u4EF7 ${money(deal.sale_price)}\uFF0C\u964D ${deal.discount_percent}%${deal.preference_character_hits.map((name) => `\uFF0C\u547D\u4E2D\u504F\u597D\u89D2\u8272 ${name}`).join("")}${deal.preference_artist_hits.map((name) => `\uFF0C\u547D\u4E2D\u504F\u597D\u753B\u5E08 ${name}`).join("")}${deal.preference_series_hits.map((name) => `\uFF0C\u547D\u4E2D\u504F\u597D\u7CFB\u5217 ${name}`).join("")}${deal.calendar_match ? "\uFF0C\u65B0\u520A\u65E5\u5386\u4E0A\u6709\u8FD9\u672C" : ""}`,
       className: "cv-auto flex gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 transition-colors active:bg-[var(--bg)]",
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block w-[72px] shrink-0 self-start overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg)]", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block w-[72px] shrink-0 self-start overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--bg)]", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "img",
           {
             src,
@@ -9494,7 +11322,7 @@ var DealCard = (0, import_react3.memo)(function DealCard2({ deal }) {
             onError: onImgError,
             className: "h-full w-full object-cover object-center"
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "span",
           {
             className: "flex h-full w-full items-center justify-center p-2 text-center text-xs font-bold text-white",
@@ -9502,41 +11330,41 @@ var DealCard = (0, import_react3.memo)(function DealCard2({ deal }) {
             children: deal.publisher_label
           }
         ) }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "min-w-0 flex-1", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "flex flex-wrap items-center gap-1.5", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "min-w-0 flex-1", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "flex flex-wrap items-center gap-1.5", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               PublisherBadge,
               {
                 publisher: deal.publisher,
                 label: deal.publisher === "Other" ? deal.publisher_label : deal.publisher.toUpperCase()
               }
             ),
-            deal.preference_character_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "character", name }, `c-${name}`)),
-            deal.preference_artist_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "artist", name }, `a-${name}`)),
-            deal.preference_series_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "series", name }, `s-${name}`)),
-            deal.calendar_match && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "rounded-md border border-[var(--ink)] bg-[var(--chip)] px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums", children: [
+            deal.preference_character_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "character", name }, `c-${name}`)),
+            deal.preference_artist_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "artist", name }, `a-${name}`)),
+            deal.preference_series_hits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "series", name }, `s-${name}`)),
+            deal.calendar_match && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "rounded-md border border-[var(--ink)] bg-[var(--chip)] px-1.5 py-0.5 text-xs font-bold whitespace-nowrap tabular-nums", children: [
               "\u65E5\u5386\u4E0A\u6709 \xB7 ",
               formatDate(deal.calendar_match.release_date),
               "\u53D1\u552E"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "mt-1.5 line-clamp-2 block text-[15px] leading-snug font-bold", children: deal.title }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-[22px] leading-none text-[var(--marvel)]", children: money(deal.sale_price) }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-sm text-[var(--dim)] line-through", children: money(deal.original_price) }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-1.5 py-0.5 text-xs font-bold text-white", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1.5 line-clamp-2 block text-[15px] leading-snug font-bold", children: deal.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-[22px] leading-none text-[var(--marvel)]", children: money(deal.sale_price) }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-sm text-[var(--dim)] line-through", children: money(deal.original_price) }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "rounded-md bg-[var(--marvel-badge)] px-1.5 py-0.5 text-xs font-bold text-white", children: [
               "-",
               deal.discount_percent,
               "%"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "ml-auto text-xs font-bold whitespace-nowrap text-[var(--text)]", children: "\u53BB\u4E2D\u57CE\xA0\u2197" })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-auto text-xs font-bold whitespace-nowrap text-[var(--text)]", children: "\u53BB\u4E2D\u57CE\xA0\u2197" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "mt-1.5 block text-xs text-[var(--dim)] tabular-nums", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "font-bold whitespace-nowrap text-[var(--text)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "mt-1.5 block text-xs text-[var(--dim)] tabular-nums", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "font-bold whitespace-nowrap text-[var(--text)]", children: [
               "\u7701 ",
               money(deal.savings)
             ] }),
-            deal.expires_at && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 ${formatExpiry(deal.expires_at)}` })
+            deal.expires_at && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "whitespace-nowrap", children: ` \xB7 ${formatExpiry(deal.expires_at)}` })
           ] })
         ] })
       ]
@@ -9544,16 +11372,16 @@ var DealCard = (0, import_react3.memo)(function DealCard2({ deal }) {
   );
 });
 function ListSkeleton({ label }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "pt-3", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { role: "status", className: "sr-only", children: label }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { "aria-hidden": "true", className: "flex flex-col gap-3", children: [0, 1, 2].map((slot) => /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "pt-3", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { role: "status", className: "sr-only", children: label }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { "aria-hidden": "true", className: "flex flex-col gap-3", children: [0, 1, 2].map((slot) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "div",
       {
         className: "rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "h-5 w-2/3 rounded-md bg-[var(--bg)] motion-safe:animate-pulse" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 h-4 w-full rounded-md bg-[var(--bg)] motion-safe:animate-pulse" }),
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-2 h-4 w-1/2 rounded-md bg-[var(--bg)] motion-safe:animate-pulse" })
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "h-5 w-2/3 rounded-md bg-[var(--bg)] motion-safe:animate-pulse" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2 h-4 w-full rounded-md bg-[var(--bg)] motion-safe:animate-pulse" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-2 h-4 w-1/2 rounded-md bg-[var(--bg)] motion-safe:animate-pulse" })
         ]
       },
       slot
@@ -9561,10 +11389,10 @@ function ListSkeleton({ label }) {
   ] });
 }
 function SectionHeading({ title, aside }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mb-3 flex items-baseline gap-3", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h2", { className: "font-display text-lg", children: title }),
-    aside && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: aside }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", className: "h-px flex-1 bg-[var(--line)]" })
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mb-3 flex items-baseline gap-3", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h2", { className: "font-display text-lg", children: title }),
+    aside && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)] tabular-nums", children: aside }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", className: "h-px flex-1 bg-[var(--line)]" })
   ] });
 }
 function coverSrc(comic) {
@@ -9590,7 +11418,7 @@ function PublisherBadge({
   publisher,
   label
 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
     "span",
     {
       className: "shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold whitespace-nowrap",
@@ -9602,7 +11430,7 @@ function PublisherBadge({
     }
   );
 }
-var ComicCard = (0, import_react3.memo)(function ComicCard2({
+var ComicCard = (0, import_react4.memo)(function ComicCard2({
   comic,
   size,
   characterHits,
@@ -9615,15 +11443,15 @@ var ComicCard = (0, import_react3.memo)(function ComicCard2({
   const artistShort = comic.artist ? comic.artist.trim().split(/\s+/).pop() ?? comic.artist : null;
   const meta = size === "small" ? "" : [comic.characters[0], artistShort].filter(Boolean).join(" \xB7 ") || comic.creators;
   const showBuzz = size !== "small" && comic.buzz_score !== null && comic.buzz_score >= 60;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("article", { className: "flex h-full flex-col", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("article", { className: "flex h-full flex-col", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "button",
       {
         type: "button",
         onClick: () => onOpen(comic.id),
         "aria-label": `\u67E5\u770B\u300A${comic.title_zh}\u300B\u8BE6\u60C5${characterHits.map((name) => `\uFF0C\u547D\u4E2D\u504F\u597D\u89D2\u8272 ${name}`).join("")}${artistHitName ? `\uFF0C\u547D\u4E2D\u504F\u597D\u753B\u5E08 ${artistHitName}` : ""}`,
         className: "relative block w-full overflow-hidden rounded-xl border border-[var(--ink)] bg-[var(--surface)] text-left shadow-[3px_3px_0_0_var(--shadow)] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_0_var(--shadow)]",
-        children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block aspect-[480/738] w-full", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "img",
           {
             src,
@@ -9634,21 +11462,21 @@ var ComicCard = (0, import_react3.memo)(function ComicCard2({
             onError: onImgError,
             className: `h-full w-full object-cover object-center ${comic.status === "read" ? "saturate-[0.55]" : ""}`
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "span",
           {
             className: "flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center",
             style: { backgroundColor: publisherBadgeColor(comic.publisher) },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-lg text-white", children: comic.title_zh }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-white/85", children: comic.title_en })
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-lg text-white", children: comic.title_zh }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-white/85", children: comic.title_en })
             ]
           }
         ) })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex-1 pt-2.5", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex-1 pt-2.5", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
         "h3",
         {
           className: `font-display line-clamp-2 leading-snug ${size === "small" ? "min-h-10 text-sm" : "min-h-11 text-base"}`,
@@ -9659,19 +11487,19 @@ var ComicCard = (0, import_react3.memo)(function ComicCard2({
           ]
         }
       ),
-      size !== "small" && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1 flex min-h-5 items-center gap-2 text-xs text-[var(--dim)]", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "min-w-0 flex-1 truncate", children: meta }),
-        showBuzz && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "shrink-0 rounded-md bg-[var(--accent)] px-1.5 py-0.5 font-bold whitespace-nowrap text-[var(--on-accent)] tabular-nums", children: [
+      size !== "small" && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 flex min-h-5 items-center gap-2 text-xs text-[var(--dim)]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "min-w-0 flex-1 truncate", children: meta }),
+        showBuzz && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "shrink-0 rounded-md bg-[var(--accent)] px-1.5 py-0.5 font-bold whitespace-nowrap text-[var(--on-accent)] tabular-nums", children: [
           "\u8BA8\u8BBA\u5EA6 ",
           comic.buzz_score
         ] })
       ] }),
-      (characterHits.length > 0 || artistHitName) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-1.5 flex flex-wrap gap-1", children: [
-        characterHits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "character", name }, name)),
-        artistHitName && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "artist", name: artistHitName })
+      (characterHits.length > 0 || artistHitName) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1.5 flex flex-wrap gap-1", children: [
+        characterHits.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "character", name }, name)),
+        artistHitName && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "artist", name: artistHitName })
       ] })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusButtons, { comic, compact: size === "small", onToggle })
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StatusButtons, { comic, compact: size === "small", onToggle })
   ] });
 }, (prev, next) => prev.comic === next.comic && prev.size === next.size && prev.artistHitName === next.artistHitName && prev.onOpen === next.onOpen && prev.onToggle === next.onToggle && prev.characterHits.join("\0") === next.characterHits.join("\0"));
 function StatusButtons({
@@ -9686,8 +11514,8 @@ function StatusButtons({
   const readActive = comic.status === "read";
   const skipActive = comic.status === "skip";
   const iconSize = compact ? 14 : 15;
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mt-auto pt-3", children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-auto pt-3", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex divide-x divide-[var(--line)] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--surface)]", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -9700,7 +11528,7 @@ function StatusButtons({
         } : void 0,
         className: `${base} ${wantActive ? "font-bold" : idleClass}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "svg",
             {
               width: iconSize,
@@ -9712,14 +11540,14 @@ function StatusButtons({
               strokeLinejoin: "round",
               "aria-hidden": "true",
               className: "shrink-0",
-              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M6 3.5h12V21l-6-4.2L6 21z" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M6 3.5h12V21l-6-4.2L6 21z" })
             }
           ),
           "\u60F3\u770B"
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -9728,7 +11556,7 @@ function StatusButtons({
         onClick: () => onToggle(comic, "read"),
         className: `${base} ${readActive ? "bg-[var(--line)] font-bold text-[var(--text)]" : idleClass}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
             "svg",
             {
               width: iconSize,
@@ -9741,14 +11569,14 @@ function StatusButtons({
               strokeLinejoin: "round",
               "aria-hidden": "true",
               className: "shrink-0",
-              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M4.5 12.5l5 5L19.5 7" })
+              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M4.5 12.5l5 5L19.5 7" })
             }
           ),
           "\u770B\u8FC7"
         ]
       }
     ),
-    showSkip && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+    showSkip && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
       "button",
       {
         type: "button",
@@ -9757,7 +11585,7 @@ function StatusButtons({
         onClick: () => onToggle(comic, "skip"),
         className: `${base} ${skipActive ? "bg-[var(--marvel-soft)] font-bold text-[var(--marvel-soft-text)]" : idleClass}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "aria-hidden": "true", className: "text-base leading-none", children: "\xD7" }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "aria-hidden": "true", className: "text-base leading-none", children: "\xD7" }),
           "\u4E0D\u611F\u5174\u8DA3"
         ]
       }
@@ -9775,24 +11603,24 @@ function ComicDetail({
   const src = coverSrc(comic);
   const [imgFailed, onImgError] = useImageFailed(src);
   const previews = previewSrcs(comic);
-  const [viewerIndex, setViewerIndex] = (0, import_react3.useState)(null);
+  const [viewerIndex, setViewerIndex] = (0, import_react4.useState)(null);
   const hitCharacters = comic.characters.filter(
     (name) => favoriteCharacters.has(name)
   );
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape" && viewerIndex === null) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, viewerIndex]);
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "div",
     {
       className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
       onClick: onClose,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "div",
           {
             role: "dialog",
@@ -9801,8 +11629,8 @@ function ComicDetail({
             className: "max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--line)] bg-[var(--surface)] text-[var(--text)] sm:rounded-2xl",
             onClick: (event) => event.stopPropagation(),
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "relative bg-[var(--bg)]", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "mx-auto aspect-[480/738] w-[min(100%,24.7dvh)] overflow-hidden", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "relative bg-[var(--bg)]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mx-auto aspect-[480/738] w-[min(100%,24.7dvh)] overflow-hidden", children: src && !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "img",
                   {
                     src,
@@ -9811,18 +11639,18 @@ function ComicDetail({
                     onError: onImgError,
                     className: "h-full w-full object-cover object-center"
                   }
-                ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                   "div",
                   {
                     className: "flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center",
                     style: { backgroundColor: publisherBadgeColor(comic.publisher) },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-display text-2xl text-white", children: comic.title_zh }),
-                      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-sm text-white/85", children: comic.title_en })
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-display text-2xl text-white", children: comic.title_zh }),
+                      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-sm text-white/85", children: comic.title_en })
                     ]
                   }
                 ) }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "button",
                   {
                     type: "button",
@@ -9833,15 +11661,15 @@ function ComicDetail({
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "px-5 pt-4 pb-safe-offset-5", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("h2", { className: "font-display text-2xl leading-snug", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "px-5 pt-4 pb-safe-offset-5", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h2", { className: "font-display text-2xl leading-snug", children: [
                   "\u300A",
                   comic.title_zh,
                   "\u300B"
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1 text-sm break-words text-[var(--dim)]", children: comic.title_en }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 text-sm text-[var(--dim)] tabular-nums", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-sm break-words text-[var(--dim)]", children: comic.title_en }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 text-sm text-[var(--dim)] tabular-nums", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "span",
                     {
                       className: "font-bold",
@@ -9851,22 +11679,34 @@ function ComicDetail({
                   ),
                   ` \xB7 ${comic.creators} \xB7 ${formatDateFull(comic.date)}\u63A8\u8350`
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(StatusButtons, { comic, onToggle, showSkip: true }),
-                (comic.characters.length > 0 || comic.art_style) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "h-scroll -mx-5 mt-3 flex gap-2 px-5 py-0.5", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(StatusButtons, { comic, onToggle, showSkip: true }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-3 flex flex-wrap gap-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ShareCardButton, { data: recommendationShareData(comic) }) }),
+                (comic.highlight_tags ?? []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 flex flex-wrap items-center gap-1 text-xs", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--dim)]", children: "\u4EAE\u70B9\uFF1A" }),
+                  (comic.highlight_tags ?? []).map((tag) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                    "span",
+                    {
+                      className: "rounded-md border border-[var(--ink)] bg-[var(--chip)] px-1.5 py-0.5 font-bold",
+                      children: tag
+                    },
+                    tag
+                  ))
+                ] }),
+                (comic.characters.length > 0 || comic.art_style) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "h-scroll -mx-5 mt-3 flex gap-2 px-5 py-0.5", children: [
                   comic.characters.map((name) => {
                     const liked = favoriteCharacters.has(name);
-                    return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                       "span",
                       {
                         style: liked ? { backgroundColor: PREF_META.character.badge } : void 0,
                         className: `inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--ink)] px-3 py-1.5 text-xs font-bold whitespace-nowrap ${liked ? "text-white" : "bg-[var(--chip)]"}`,
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                             "span",
                             {
                               className: "inline-flex",
                               style: liked ? void 0 : { color: PREF_META.character.color },
-                              children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "character" })
+                              children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "character" })
                             }
                           ),
                           name
@@ -9875,29 +11715,29 @@ function ComicDetail({
                       name
                     );
                   }),
-                  comic.art_style && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "shrink-0 rounded-full border border-dashed border-[var(--ink)] px-3 py-1.5 text-xs font-bold whitespace-nowrap", children: [
+                  comic.art_style && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "shrink-0 rounded-full border border-dashed border-[var(--ink)] px-3 py-1.5 text-xs font-bold whitespace-nowrap", children: [
                     "\u753B\u98CE \xB7 ",
                     comic.art_style
                   ] })
                 ] }),
-                (hitCharacters.length > 0 || artistLiked && comic.artist) && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "mt-2 flex flex-wrap items-center gap-1.5", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs font-bold", children: "\u547D\u4E2D\u4F60\u7684\u504F\u597D\uFF1A" }),
-                  hitCharacters.map((name) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "character", name }, name)),
-                  artistLiked && comic.artist && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefBadge, { type: "artist", name: comic.artist })
+                (hitCharacters.length > 0 || artistLiked && comic.artist) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-2 flex flex-wrap items-center gap-1.5", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs font-bold", children: "\u547D\u4E2D\u4F60\u7684\u504F\u597D\uFF1A" }),
+                  hitCharacters.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "character", name }, name)),
+                  artistLiked && comic.artist && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefBadge, { type: "artist", name: comic.artist })
                 ] }),
-                previews.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { "aria-label": "\u5185\u9875\u9884\u89C8", className: "mt-5", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex items-baseline gap-2", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display text-base", children: "\u5185\u9875\u9884\u89C8" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u5DE6\u53F3\u6ED1 \xB7 \u70B9\u4E00\u9875\u653E\u5927" })
+                previews.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": "\u5185\u9875\u9884\u89C8", className: "mt-5", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-baseline gap-2", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display text-base", children: "\u5185\u9875\u9884\u89C8" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-xs text-[var(--dim)]", children: "\u5DE6\u53F3\u6ED1 \xB7 \u70B9\u4E00\u9875\u653E\u5927" })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "h-scroll mt-2 flex snap-x snap-mandatory gap-3 pb-1", children: previews.map((preview, index) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "h-scroll mt-2 flex snap-x snap-mandatory gap-3 pb-1", children: previews.map((preview, index) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                     "button",
                     {
                       type: "button",
                       onClick: () => setViewerIndex(index),
                       "aria-label": `\u653E\u5927\u770B\u300A${comic.title_zh}\u300B\u5185\u9875\u7B2C ${index + 1} \u9875`,
                       className: "w-[72%] shrink-0 snap-center overflow-hidden rounded-xl border border-[var(--ink)] bg-[var(--bg)] sm:w-[52%]",
-                      children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                         "img",
                         {
                           src: preview,
@@ -9911,10 +11751,10 @@ function ComicDetail({
                     preview
                   )) })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailSection, { title: "\u4E3A\u4EC0\u4E48\u63A8\u8350", body: comic.reason }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailSection, { title: "\u7B80\u4ECB", body: comic.synopsis }),
-                /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(DetailSection, { title: "\u4ECE\u54EA\u5F00\u59CB\u8BFB", body: comic.start_from }),
-                comic.buzz_score !== null && comic.buzz_label && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(DetailSection, { title: "\u4E3A\u4EC0\u4E48\u63A8\u8350", body: comic.reason }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(DetailSection, { title: "\u7B80\u4ECB", body: comic.synopsis }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(DetailSection, { title: "\u4ECE\u54EA\u5F00\u59CB\u8BFB", body: comic.start_from }),
+                comic.buzz_score !== null && comic.buzz_label && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   BuzzDetails,
                   {
                     score: comic.buzz_score,
@@ -9924,20 +11764,20 @@ function ComicDetail({
                     color: publisherColor(comic.publisher)
                   }
                 ),
-                comic.artist && /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "mt-5 flex flex-wrap items-center gap-3", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "flex items-center gap-1 text-sm", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                comic.artist && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-5 flex flex-wrap items-center gap-3", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex items-center gap-1 text-sm", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                       "span",
                       {
                         className: "inline-flex",
                         style: { color: PREF_META.artist.color },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" })
                       }
                     ),
                     "\u5185\u9875\u753B\u5E08\uFF1A",
-                    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "font-bold", children: comic.artist })
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: comic.artist })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
                     "button",
                     {
                       type: "button",
@@ -9947,7 +11787,7 @@ function ComicDetail({
                       style: artistLiked ? { backgroundColor: PREF_META.artist.badge } : void 0,
                       className: `flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--ink)] px-4 text-sm font-bold transition-colors ${artistLiked ? "text-white" : "bg-[var(--chip)]"}`,
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(PrefTypeIcon, { type: "artist", className: "h-4 w-4" }),
                         artistLiked ? "\u5DF2\u662F\u504F\u597D\u753B\u5E08 \u2713" : "\u8BBE\u4E3A\u504F\u597D\u753B\u5E08"
                       ]
                     }
@@ -9957,7 +11797,7 @@ function ComicDetail({
             ]
           }
         ),
-        viewerIndex !== null && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        viewerIndex !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           PreviewViewer,
           {
             title: comic.title_zh,
@@ -9976,15 +11816,15 @@ function PreviewViewer({
   initialIndex,
   onClose
 }) {
-  const scrollerRef = (0, import_react3.useRef)(null);
-  const [index, setIndex] = (0, import_react3.useState)(initialIndex);
-  (0, import_react3.useEffect)(() => {
+  const scrollerRef = (0, import_react4.useRef)(null);
+  const [index, setIndex] = (0, import_react4.useState)(initialIndex);
+  (0, import_react4.useEffect)(() => {
     const scroller = scrollerRef.current;
     if (scroller) {
       scroller.scrollLeft = initialIndex * scroller.clientWidth;
     }
   }, [initialIndex]);
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     const onKey = (event) => {
       if (event.key === "Escape") onClose();
     };
@@ -9997,7 +11837,7 @@ function PreviewViewer({
     const clamped = Math.max(0, Math.min(previews.length - 1, next));
     scroller.scrollTo({ left: clamped * scroller.clientWidth, behavior: "smooth" });
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
     "div",
     {
       role: "dialog",
@@ -10006,7 +11846,7 @@ function PreviewViewer({
       className: "fixed inset-0 z-[60] bg-black text-white",
       onClick: (event) => event.stopPropagation(),
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
             ref: scrollerRef,
@@ -10017,11 +11857,11 @@ function PreviewViewer({
               }
             },
             className: "h-scroll flex h-full snap-x snap-mandatory",
-            children: previews.map((preview, pageIndex) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+            children: previews.map((preview, pageIndex) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
               "div",
               {
                 className: "flex h-full w-full shrink-0 snap-center items-center justify-center px-2 py-14",
-                children: Math.abs(pageIndex - index) <= 1 ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+                children: Math.abs(pageIndex - index) <= 1 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
                   "img",
                   {
                     src: preview,
@@ -10030,7 +11870,7 @@ function PreviewViewer({
                     decoding: "async",
                     className: "max-h-full max-w-full object-contain"
                   }
-                ) : /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { "aria-hidden": "true", className: "text-sm text-white/50", children: [
+                ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { "aria-hidden": "true", className: "text-sm text-white/50", children: [
                   "\u7B2C ",
                   pageIndex + 1,
                   " \u9875"
@@ -10040,7 +11880,7 @@ function PreviewViewer({
             ))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -10050,7 +11890,7 @@ function PreviewViewer({
             children: "\xD7"
           }
         ),
-        index > 0 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        index > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -10060,7 +11900,7 @@ function PreviewViewer({
             children: "\u2039"
           }
         ),
-        index < previews.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        index < previews.length - 1 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "button",
           {
             type: "button",
@@ -10070,7 +11910,7 @@ function PreviewViewer({
             children: "\u203A"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("p", { className: "absolute right-0 bottom-safe-offset-4 left-0 text-center text-sm tabular-nums", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "absolute right-0 bottom-safe-offset-4 left-0 text-center text-sm tabular-nums", children: [
           index + 1,
           " / ",
           previews.length
@@ -10080,9 +11920,9 @@ function PreviewViewer({
   );
 }
 function DetailSection({ title, body }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("section", { className: "mt-5", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("h3", { className: "font-display text-base", children: title }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("p", { className: "mt-1.5 text-[15px] leading-relaxed", children: body })
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { className: "mt-5", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-display text-base", children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1.5 text-[15px] leading-relaxed", children: body })
   ] });
 }
 function parseDate(value) {
@@ -10104,11 +11944,11 @@ function formatDateFull(value) {
 }
 
 // build/theme.scoped.css
-var theme_scoped_default = '/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n@layer theme, base, components, utilities;@layer theme {.mhw-scope, .mhw-scope {\n    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",\n      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",\n      "Segoe UI Symbol", "Noto Color Emoji";\n    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",\n      "Courier New", monospace;\n    --color-black: #000;\n    --color-white: #fff;\n    --spacing: 0.25rem;\n    --container-md: 28rem;\n    --container-lg: 32rem;\n    --text-xs: 12px;\n    --text-xs--line-height: 16px;\n    --text-sm: 14px;\n    --text-sm--line-height: 20px;\n    --text-base: 16px;\n    --text-base--line-height: 24px;\n    --text-lg: 18px;\n    --text-lg--line-height: 28px;\n    --text-xl: 20px;\n    --text-xl--line-height: 28px;\n    --text-2xl: 24px;\n    --text-2xl--line-height: 32px;\n    --font-weight-normal: 400;\n    --font-weight-medium: 500;\n    --font-weight-semibold: 600;\n    --font-weight-bold: 700;\n    --leading-tight: 1.25;\n    --leading-snug: 1.375;\n    --leading-relaxed: 1.625;\n    --radius-md: 0.375rem;\n    --radius-lg: 0.5rem;\n    --radius-xl: 0.75rem;\n    --radius-2xl: 1rem;\n    --animate-spin: spin 1s linear infinite;\n    --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;\n    --default-transition-duration: 150ms;\n    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);\n    --default-font-family: var(--font-sans);\n    --default-mono-font-family: var(--font-mono);\n  }\n}@layer base {.mhw-scope *, .mhw-scope ::after, .mhw-scope ::before, .mhw-scope ::backdrop, .mhw-scope ::file-selector-button {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n    border: 0 solid;\n  }.mhw-scope, .mhw-scope {\n    line-height: 1.5;\n    -webkit-text-size-adjust: 100%;\n    tab-size: 4;\n    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");\n    font-feature-settings: var(--default-font-feature-settings, normal);\n    font-variation-settings: var(--default-font-variation-settings, normal);\n    -webkit-tap-highlight-color: transparent;\n  }.mhw-scope hr {\n    height: 0;\n    color: inherit;\n    border-top-width: 1px;\n  }.mhw-scope abbr:where([title]) {\n    -webkit-text-decoration: underline dotted;\n    text-decoration: underline dotted;\n  }.mhw-scope h1, .mhw-scope h2, .mhw-scope h3, .mhw-scope h4, .mhw-scope h5, .mhw-scope h6 {\n    font-size: inherit;\n    font-weight: inherit;\n  }.mhw-scope a {\n    color: inherit;\n    -webkit-text-decoration: inherit;\n    text-decoration: inherit;\n  }.mhw-scope b, .mhw-scope strong {\n    font-weight: bolder;\n  }.mhw-scope code, .mhw-scope kbd, .mhw-scope samp, .mhw-scope pre {\n    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);\n    font-feature-settings: var(--default-mono-font-feature-settings, normal);\n    font-variation-settings: var(--default-mono-font-variation-settings, normal);\n    font-size: 1em;\n  }.mhw-scope small {\n    font-size: 80%;\n  }.mhw-scope sub, .mhw-scope sup {\n    font-size: 75%;\n    line-height: 0;\n    position: relative;\n    vertical-align: baseline;\n  }.mhw-scope sub {\n    bottom: -0.25em;\n  }.mhw-scope sup {\n    top: -0.5em;\n  }.mhw-scope table {\n    text-indent: 0;\n    border-color: inherit;\n    border-collapse: collapse;\n  }.mhw-scope :-moz-focusring:where(:not(iframe)) {\n    outline: auto;\n  }.mhw-scope progress {\n    vertical-align: baseline;\n  }.mhw-scope summary {\n    display: list-item;\n  }.mhw-scope ol, .mhw-scope ul, .mhw-scope menu {\n    list-style: none;\n  }.mhw-scope img, .mhw-scope svg, .mhw-scope video, .mhw-scope canvas, .mhw-scope audio, .mhw-scope iframe, .mhw-scope embed, .mhw-scope object {\n    display: block;\n    vertical-align: middle;\n  }.mhw-scope img, .mhw-scope video {\n    max-width: 100%;\n    height: auto;\n  }.mhw-scope button, .mhw-scope input, .mhw-scope select, .mhw-scope optgroup, .mhw-scope textarea, .mhw-scope ::file-selector-button {\n    font: inherit;\n    font-feature-settings: inherit;\n    font-variation-settings: inherit;\n    letter-spacing: inherit;\n    color: inherit;\n    border-radius: 0;\n    background-color: transparent;\n    opacity: 1;\n  }.mhw-scope :where(select:is([multiple], [size])) optgroup {\n    font-weight: bolder;\n  }.mhw-scope :where(select:is([multiple], [size])) optgroup option {\n    padding-inline-start: 20px;\n  }.mhw-scope ::file-selector-button {\n    margin-inline-end: 4px;\n  }.mhw-scope ::placeholder {\n    opacity: 1;\n  }@supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {.mhw-scope ::placeholder {\n      color: currentcolor;@supports (color: color-mix(in lab, red, red)) {\n        color: color-mix(in oklab, currentcolor 50%, transparent);\n      }\n    }\n  }.mhw-scope textarea {\n    resize: vertical;\n  }.mhw-scope ::-webkit-search-decoration {\n    -webkit-appearance: none;\n  }.mhw-scope ::-webkit-date-and-time-value {\n    min-height: 1lh;\n    text-align: inherit;\n  }.mhw-scope ::-webkit-datetime-edit {\n    display: inline-flex;\n  }.mhw-scope ::-webkit-datetime-edit-fields-wrapper {\n    padding: 0;\n  }.mhw-scope ::-webkit-datetime-edit, .mhw-scope ::-webkit-datetime-edit-year-field, .mhw-scope ::-webkit-datetime-edit-month-field, .mhw-scope ::-webkit-datetime-edit-day-field, .mhw-scope ::-webkit-datetime-edit-hour-field, .mhw-scope ::-webkit-datetime-edit-minute-field, .mhw-scope ::-webkit-datetime-edit-second-field, .mhw-scope ::-webkit-datetime-edit-millisecond-field, .mhw-scope ::-webkit-datetime-edit-meridiem-field {\n    padding-block: 0;\n  }.mhw-scope ::-webkit-calendar-picker-indicator {\n    line-height: 1;\n  }.mhw-scope :-moz-ui-invalid {\n    box-shadow: none;\n  }.mhw-scope button, .mhw-scope input:where([type="button"], [type="reset"], [type="submit"]), .mhw-scope ::file-selector-button {\n    appearance: button;\n  }.mhw-scope ::-webkit-inner-spin-button, .mhw-scope ::-webkit-outer-spin-button {\n    height: auto;\n  }.mhw-scope [hidden]:where(:not([hidden="until-found"])) {\n    display: none !important;\n  }\n}@layer utilities {.mhw-scope .\\@container {\n    container-type: inline-size;\n  }.mhw-scope .pointer-events-none {\n    pointer-events: none;\n  }.mhw-scope .visible {\n    visibility: visible;\n  }.mhw-scope .sr-only {\n    position: absolute;\n    width: 1px;\n    height: 1px;\n    padding: 0;\n    margin: -1px;\n    overflow: hidden;\n    clip-path: inset(50%);\n    white-space: nowrap;\n    border-width: 0;\n  }.mhw-scope .absolute {\n    position: absolute;\n  }.mhw-scope .fixed {\n    position: fixed;\n  }.mhw-scope .relative {\n    position: relative;\n  }.mhw-scope .sticky {\n    position: sticky;\n  }.mhw-scope .inset-0 {\n    inset: 0px;\n  }.mhw-scope .top-0 {\n    top: 0px;\n  }.mhw-scope .top-1\\/2 {\n    top: calc(1 / 2 * 100%);\n  }.mhw-scope .top-3 {\n    top: calc(var(--spacing) * 3);\n  }.mhw-scope .top-safe-offset-3 {\n    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);\n  }.mhw-scope .right-0 {\n    right: 0px;\n  }.mhw-scope .right-1 {\n    right: var(--spacing);\n  }.mhw-scope .right-2 {\n    right: calc(var(--spacing) * 2);\n  }.mhw-scope .right-3 {\n    right: calc(var(--spacing) * 3);\n  }.mhw-scope .right-4 {\n    right: calc(var(--spacing) * 4);\n  }.mhw-scope .bottom-24 {\n    bottom: calc(var(--spacing) * 24);\n  }.mhw-scope .bottom-safe-offset-4 {\n    bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);\n  }.mhw-scope .bottom-safe-offset-6 {\n    bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);\n  }.mhw-scope .left-0 {\n    left: 0px;\n  }.mhw-scope .left-1\\/2 {\n    left: calc(1 / 2 * 100%);\n  }.mhw-scope .left-2 {\n    left: calc(var(--spacing) * 2);\n  }.mhw-scope .left-3\\.5 {\n    left: calc(var(--spacing) * 3.5);\n  }.mhw-scope .z-10 {\n    z-index: 10;\n  }.mhw-scope .z-40 {\n    z-index: 40;\n  }.mhw-scope .z-50 {\n    z-index: 50;\n  }.mhw-scope .z-\\[60\\] {\n    z-index: 60;\n  }.mhw-scope .z-\\[80\\] {\n    z-index: 80;\n  }.mhw-scope .-mx-5 {\n    margin-inline: calc(var(--spacing) * -5);\n  }.mhw-scope .mx-1 {\n    margin-inline: var(--spacing);\n  }.mhw-scope .mx-auto {\n    margin-inline: auto;\n  }.mhw-scope .-my-2\\.5 {\n    margin-block: calc(var(--spacing) * -2.5);\n  }.mhw-scope .-mt-5 {\n    margin-top: calc(var(--spacing) * -5);\n  }.mhw-scope .mt-0\\.5 {\n    margin-top: calc(var(--spacing) * 0.5);\n  }.mhw-scope .mt-1 {\n    margin-top: var(--spacing);\n  }.mhw-scope .mt-1\\.5 {\n    margin-top: calc(var(--spacing) * 1.5);\n  }.mhw-scope .mt-2 {\n    margin-top: calc(var(--spacing) * 2);\n  }.mhw-scope .mt-2\\.5 {\n    margin-top: calc(var(--spacing) * 2.5);\n  }.mhw-scope .mt-3 {\n    margin-top: calc(var(--spacing) * 3);\n  }.mhw-scope .mt-4 {\n    margin-top: calc(var(--spacing) * 4);\n  }.mhw-scope .mt-5 {\n    margin-top: calc(var(--spacing) * 5);\n  }.mhw-scope .mt-6 {\n    margin-top: calc(var(--spacing) * 6);\n  }.mhw-scope .mt-8 {\n    margin-top: calc(var(--spacing) * 8);\n  }.mhw-scope .mt-auto {\n    margin-top: auto;\n  }.mhw-scope .-mb-px {\n    margin-bottom: -1px;\n  }.mhw-scope .mb-2 {\n    margin-bottom: calc(var(--spacing) * 2);\n  }.mhw-scope .mb-3 {\n    margin-bottom: calc(var(--spacing) * 3);\n  }.mhw-scope .ml-1 {\n    margin-left: var(--spacing);\n  }.mhw-scope .ml-1\\.5 {\n    margin-left: calc(var(--spacing) * 1.5);\n  }.mhw-scope .ml-2 {\n    margin-left: calc(var(--spacing) * 2);\n  }.mhw-scope .ml-auto {\n    margin-left: auto;\n  }.mhw-scope .line-clamp-2 {\n    overflow: hidden;\n    display: -webkit-box;\n    -webkit-box-orient: vertical;\n    -webkit-line-clamp: 2;\n  }.mhw-scope .block {\n    display: block;\n  }.mhw-scope .flex {\n    display: flex;\n  }.mhw-scope .grid {\n    display: grid;\n  }.mhw-scope .hidden {\n    display: none;\n  }.mhw-scope .inline-block {\n    display: inline-block;\n  }.mhw-scope .inline-flex {\n    display: inline-flex;\n  }.mhw-scope .aspect-\\[480\\/738\\] {\n    aspect-ratio: 480/738;\n  }.mhw-scope .h-0\\.5 {\n    height: calc(var(--spacing) * 0.5);\n  }.mhw-scope .h-1\\.5 {\n    height: calc(var(--spacing) * 1.5);\n  }.mhw-scope .h-2 {\n    height: calc(var(--spacing) * 2);\n  }.mhw-scope .h-3\\.5 {\n    height: calc(var(--spacing) * 3.5);\n  }.mhw-scope .h-4 {\n    height: calc(var(--spacing) * 4);\n  }.mhw-scope .h-4\\.5 {\n    height: calc(var(--spacing) * 4.5);\n  }.mhw-scope .h-5 {\n    height: calc(var(--spacing) * 5);\n  }.mhw-scope .h-6 {\n    height: calc(var(--spacing) * 6);\n  }.mhw-scope .h-8 {\n    height: calc(var(--spacing) * 8);\n  }.mhw-scope .h-9 {\n    height: calc(var(--spacing) * 9);\n  }.mhw-scope .h-11 {\n    height: calc(var(--spacing) * 11);\n  }.mhw-scope .h-12 {\n    height: calc(var(--spacing) * 12);\n  }.mhw-scope .h-full {\n    height: 100%;\n  }.mhw-scope .h-px {\n    height: 1px;\n  }.mhw-scope .max-h-\\[92dvh\\] {\n    max-height: 92dvh;\n  }.mhw-scope .max-h-full {\n    max-height: 100%;\n  }.mhw-scope .min-h-0 {\n    min-height: 0px;\n  }.mhw-scope .min-h-5 {\n    min-height: calc(var(--spacing) * 5);\n  }.mhw-scope .min-h-9 {\n    min-height: calc(var(--spacing) * 9);\n  }.mhw-scope .min-h-10 {\n    min-height: calc(var(--spacing) * 10);\n  }.mhw-scope .min-h-11 {\n    min-height: calc(var(--spacing) * 11);\n  }.mhw-scope .min-h-dvh-safe {\n    min-height: 100dvh;\n  }.mhw-scope .w-1\\/2 {\n    width: calc(1 / 2 * 100%);\n  }.mhw-scope .w-2\\/3 {\n    width: calc(2 / 3 * 100%);\n  }.mhw-scope .w-3\\.5 {\n    width: calc(var(--spacing) * 3.5);\n  }.mhw-scope .w-3\\/4 {\n    width: calc(3 / 4 * 100%);\n  }.mhw-scope .w-4 {\n    width: calc(var(--spacing) * 4);\n  }.mhw-scope .w-4\\.5 {\n    width: calc(var(--spacing) * 4.5);\n  }.mhw-scope .w-5 {\n    width: calc(var(--spacing) * 5);\n  }.mhw-scope .w-6 {\n    width: calc(var(--spacing) * 6);\n  }.mhw-scope .w-8 {\n    width: calc(var(--spacing) * 8);\n  }.mhw-scope .w-9 {\n    width: calc(var(--spacing) * 9);\n  }.mhw-scope .w-11 {\n    width: calc(var(--spacing) * 11);\n  }.mhw-scope .w-12 {\n    width: calc(var(--spacing) * 12);\n  }.mhw-scope .w-16 {\n    width: calc(var(--spacing) * 16);\n  }.mhw-scope .w-24 {\n    width: calc(var(--spacing) * 24);\n  }.mhw-scope .w-\\[72\\%\\] {\n    width: 72%;\n  }.mhw-scope .w-\\[72px\\] {\n    width: 72px;\n  }.mhw-scope .w-\\[min\\(100\\%\\,24\\.7dvh\\)\\] {\n    width: min(100%, 24.7dvh);\n  }.mhw-scope .w-full {\n    width: 100%;\n  }.mhw-scope .w-max {\n    width: max-content;\n  }.mhw-scope .max-w-\\[640px\\] {\n    max-width: 640px;\n  }.mhw-scope .max-w-\\[1120px\\] {\n    max-width: 1120px;\n  }.mhw-scope .max-w-\\[calc\\(100vw-2rem\\)\\] {\n    max-width: calc(100vw - 2rem);\n  }.mhw-scope .max-w-full {\n    max-width: 100%;\n  }.mhw-scope .max-w-lg {\n    max-width: var(--container-lg);\n  }.mhw-scope .min-w-0 {\n    min-width: 0px;\n  }.mhw-scope .min-w-4 {\n    min-width: calc(var(--spacing) * 4);\n  }.mhw-scope .min-w-5 {\n    min-width: calc(var(--spacing) * 5);\n  }.mhw-scope .flex-1 {\n    flex: 1;\n  }.mhw-scope .shrink-0 {\n    flex-shrink: 0;\n  }.mhw-scope .grow {\n    flex-grow: 1;\n  }.mhw-scope .-translate-x-1\\/2 {\n    --tw-translate-x: calc(calc(1 / 2 * 100%) * -1);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .-translate-y-1\\/2 {\n    --tw-translate-y: calc(calc(1 / 2 * 100%) * -1);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .-rotate-90 {\n    rotate: calc(90deg * -1);\n  }.mhw-scope .rotate-180 {\n    rotate: 180deg;\n  }.mhw-scope .cursor-pointer {\n    cursor: pointer;\n  }.mhw-scope .resize {\n    resize: both;\n  }.mhw-scope .snap-x {\n    scroll-snap-type: x var(--tw-scroll-snap-strictness);\n  }.mhw-scope .snap-mandatory {\n    --tw-scroll-snap-strictness: mandatory;\n  }.mhw-scope .snap-center {\n    scroll-snap-align: center;\n  }.mhw-scope .list-none {\n    list-style-type: none;\n  }.mhw-scope .grid-cols-1 {\n    grid-template-columns: repeat(1, minmax(0, 1fr));\n  }.mhw-scope .grid-cols-2 {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }.mhw-scope .grid-cols-3 {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n  }.mhw-scope .flex-col {\n    flex-direction: column;\n  }.mhw-scope .flex-wrap {\n    flex-wrap: wrap;\n  }.mhw-scope .items-baseline {\n    align-items: baseline;\n  }.mhw-scope .items-center {\n    align-items: center;\n  }.mhw-scope .items-end {\n    align-items: flex-end;\n  }.mhw-scope .items-start {\n    align-items: flex-start;\n  }.mhw-scope .justify-between {\n    justify-content: space-between;\n  }.mhw-scope .justify-center {\n    justify-content: center;\n  }.mhw-scope .justify-end {\n    justify-content: flex-end;\n  }.mhw-scope .gap-0\\.5 {\n    gap: calc(var(--spacing) * 0.5);\n  }.mhw-scope .gap-1 {\n    gap: var(--spacing);\n  }.mhw-scope .gap-1\\.5 {\n    gap: calc(var(--spacing) * 1.5);\n  }.mhw-scope .gap-2 {\n    gap: calc(var(--spacing) * 2);\n  }.mhw-scope .gap-2\\.5 {\n    gap: calc(var(--spacing) * 2.5);\n  }.mhw-scope .gap-3 {\n    gap: calc(var(--spacing) * 3);\n  }.mhw-scope .gap-4 {\n    gap: calc(var(--spacing) * 4);\n  }.mhw-scope .gap-x-1 {\n    column-gap: var(--spacing);\n  }.mhw-scope .gap-x-1\\.5 {\n    column-gap: calc(var(--spacing) * 1.5);\n  }.mhw-scope .gap-x-2 {\n    column-gap: calc(var(--spacing) * 2);\n  }.mhw-scope .gap-x-3 {\n    column-gap: calc(var(--spacing) * 3);\n  }.mhw-scope .gap-x-4 {\n    column-gap: calc(var(--spacing) * 4);\n  }.mhw-scope .gap-y-0\\.5 {\n    row-gap: calc(var(--spacing) * 0.5);\n  }.mhw-scope .gap-y-1 {\n    row-gap: var(--spacing);\n  }.mhw-scope .gap-y-2 {\n    row-gap: calc(var(--spacing) * 2);\n  }.mhw-scope :where(.divide-x > :not(:last-child)) {\n    --tw-divide-x-reverse: 0;\n    border-inline-style: var(--tw-border-style);\n    border-inline-start-width: calc(1px * var(--tw-divide-x-reverse));\n    border-inline-end-width: calc(1px * calc(1 - var(--tw-divide-x-reverse)));\n  }.mhw-scope :where(.divide-y > :not(:last-child)) {\n    --tw-divide-y-reverse: 0;\n    border-bottom-style: var(--tw-border-style);\n    border-top-style: var(--tw-border-style);\n    border-top-width: calc(1px * var(--tw-divide-y-reverse));\n    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));\n  }.mhw-scope :where(.divide-\\[var\\(--line\\)\\] > :not(:last-child)) {\n    border-color: var(--line);\n  }.mhw-scope .self-start {\n    align-self: flex-start;\n  }.mhw-scope .truncate {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }.mhw-scope .overflow-hidden {\n    overflow: hidden;\n  }.mhw-scope .overflow-y-auto {\n    overflow-y: auto;\n  }.mhw-scope .rounded {\n    border-radius: 0.25rem;\n  }.mhw-scope .rounded-2xl {\n    border-radius: var(--radius-2xl);\n  }.mhw-scope .rounded-full {\n    border-radius: calc(infinity * 1px);\n  }.mhw-scope .rounded-lg {\n    border-radius: var(--radius-lg);\n  }.mhw-scope .rounded-md {\n    border-radius: var(--radius-md);\n  }.mhw-scope .rounded-xl {\n    border-radius: var(--radius-xl);\n  }.mhw-scope .rounded-t-2xl {\n    border-top-left-radius: var(--radius-2xl);\n    border-top-right-radius: var(--radius-2xl);\n  }.mhw-scope .border {\n    border-style: var(--tw-border-style);\n    border-width: 1px;\n  }.mhw-scope .border-t {\n    border-top-style: var(--tw-border-style);\n    border-top-width: 1px;\n  }.mhw-scope .border-b {\n    border-bottom-style: var(--tw-border-style);\n    border-bottom-width: 1px;\n  }.mhw-scope .border-b-2 {\n    border-bottom-style: var(--tw-border-style);\n    border-bottom-width: 2px;\n  }.mhw-scope .border-dashed {\n    --tw-border-style: dashed;\n    border-style: dashed;\n  }.mhw-scope .border-\\[var\\(--accent\\)\\] {\n    border-color: var(--accent);\n  }.mhw-scope .border-\\[var\\(--ink\\)\\] {\n    border-color: var(--ink);\n  }.mhw-scope .border-\\[var\\(--line\\)\\] {\n    border-color: var(--line);\n  }.mhw-scope .border-\\[var\\(--text\\)\\] {\n    border-color: var(--text);\n  }.mhw-scope .border-transparent {\n    border-color: transparent;\n  }.mhw-scope .border-white\\/70 {\n    border-color: color-mix(in srgb, #fff 70%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      border-color: color-mix(in oklab, var(--color-white) 70%, transparent);\n    }\n  }.mhw-scope .bg-\\[var\\(--accent\\)\\] {\n    background-color: var(--accent);\n  }.mhw-scope .bg-\\[var\\(--appreciation-soft\\)\\] {\n    background-color: var(--appreciation-soft);\n  }.mhw-scope .bg-\\[var\\(--bg\\)\\] {\n    background-color: var(--bg);\n  }.mhw-scope .bg-\\[var\\(--chip\\)\\] {\n    background-color: var(--chip);\n  }.mhw-scope .bg-\\[var\\(--line\\)\\] {\n    background-color: var(--line);\n  }.mhw-scope .bg-\\[var\\(--marvel\\)\\] {\n    background-color: var(--marvel);\n  }.mhw-scope .bg-\\[var\\(--marvel-badge\\)\\] {\n    background-color: var(--marvel-badge);\n  }.mhw-scope .bg-\\[var\\(--marvel-soft\\)\\] {\n    background-color: var(--marvel-soft);\n  }.mhw-scope .bg-\\[var\\(--surface\\)\\] {\n    background-color: var(--surface);\n  }.mhw-scope .bg-\\[var\\(--text\\)\\] {\n    background-color: var(--text);\n  }.mhw-scope .bg-black {\n    background-color: var(--color-black);\n  }.mhw-scope .bg-black\\/50 {\n    background-color: color-mix(in srgb, #000 50%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      background-color: color-mix(in oklab, var(--color-black) 50%, transparent);\n    }\n  }.mhw-scope .bg-black\\/60 {\n    background-color: color-mix(in srgb, #000 60%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      background-color: color-mix(in oklab, var(--color-black) 60%, transparent);\n    }\n  }.mhw-scope .bg-transparent {\n    background-color: transparent;\n  }.mhw-scope .object-contain {\n    object-fit: contain;\n  }.mhw-scope .object-cover {\n    object-fit: cover;\n  }.mhw-scope .object-center {\n    object-position: center;\n  }.mhw-scope .p-2 {\n    padding: calc(var(--spacing) * 2);\n  }.mhw-scope .p-3 {\n    padding: calc(var(--spacing) * 3);\n  }.mhw-scope .p-4 {\n    padding: calc(var(--spacing) * 4);\n  }.mhw-scope .p-6 {\n    padding: calc(var(--spacing) * 6);\n  }.mhw-scope .px-0\\.5 {\n    padding-inline: calc(var(--spacing) * 0.5);\n  }.mhw-scope .px-1 {\n    padding-inline: var(--spacing);\n  }.mhw-scope .px-1\\.5 {\n    padding-inline: calc(var(--spacing) * 1.5);\n  }.mhw-scope .px-2 {\n    padding-inline: calc(var(--spacing) * 2);\n  }.mhw-scope .px-2\\.5 {\n    padding-inline: calc(var(--spacing) * 2.5);\n  }.mhw-scope .px-3 {\n    padding-inline: calc(var(--spacing) * 3);\n  }.mhw-scope .px-3\\.5 {\n    padding-inline: calc(var(--spacing) * 3.5);\n  }.mhw-scope .px-4 {\n    padding-inline: calc(var(--spacing) * 4);\n  }.mhw-scope .px-5 {\n    padding-inline: calc(var(--spacing) * 5);\n  }.mhw-scope .py-0\\.5 {\n    padding-block: calc(var(--spacing) * 0.5);\n  }.mhw-scope .py-1 {\n    padding-block: var(--spacing);\n  }.mhw-scope .py-1\\.5 {\n    padding-block: calc(var(--spacing) * 1.5);\n  }.mhw-scope .py-2 {\n    padding-block: calc(var(--spacing) * 2);\n  }.mhw-scope .py-2\\.5 {\n    padding-block: calc(var(--spacing) * 2.5);\n  }.mhw-scope .py-3 {\n    padding-block: calc(var(--spacing) * 3);\n  }.mhw-scope .py-4 {\n    padding-block: calc(var(--spacing) * 4);\n  }.mhw-scope .py-8 {\n    padding-block: calc(var(--spacing) * 8);\n  }.mhw-scope .py-10 {\n    padding-block: calc(var(--spacing) * 10);\n  }.mhw-scope .py-12 {\n    padding-block: calc(var(--spacing) * 12);\n  }.mhw-scope .py-14 {\n    padding-block: calc(var(--spacing) * 14);\n  }.mhw-scope .py-16 {\n    padding-block: calc(var(--spacing) * 16);\n  }.mhw-scope .py-px {\n    padding-block: 1px;\n  }.mhw-scope .pt-1 {\n    padding-top: var(--spacing);\n  }.mhw-scope .pt-1\\.5 {\n    padding-top: calc(var(--spacing) * 1.5);\n  }.mhw-scope .pt-2 {\n    padding-top: calc(var(--spacing) * 2);\n  }.mhw-scope .pt-2\\.5 {\n    padding-top: calc(var(--spacing) * 2.5);\n  }.mhw-scope .pt-3 {\n    padding-top: calc(var(--spacing) * 3);\n  }.mhw-scope .pt-4 {\n    padding-top: calc(var(--spacing) * 4);\n  }.mhw-scope .pt-5 {\n    padding-top: calc(var(--spacing) * 5);\n  }.mhw-scope .pr-1 {\n    padding-right: var(--spacing);\n  }.mhw-scope .pr-3\\.5 {\n    padding-right: calc(var(--spacing) * 3.5);\n  }.mhw-scope .pr-9 {\n    padding-right: calc(var(--spacing) * 9);\n  }.mhw-scope .pr-11 {\n    padding-right: calc(var(--spacing) * 11);\n  }.mhw-scope .pb-1 {\n    padding-bottom: var(--spacing);\n  }.mhw-scope .pb-2 {\n    padding-bottom: calc(var(--spacing) * 2);\n  }.mhw-scope .pb-3 {\n    padding-bottom: calc(var(--spacing) * 3);\n  }.mhw-scope .pb-4 {\n    padding-bottom: calc(var(--spacing) * 4);\n  }.mhw-scope .pb-12 {\n    padding-bottom: calc(var(--spacing) * 12);\n  }.mhw-scope .pb-safe-offset-4 {\n    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);\n  }.mhw-scope .pb-safe-offset-5 {\n    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);\n  }.mhw-scope .pl-3\\.5 {\n    padding-left: calc(var(--spacing) * 3.5);\n  }.mhw-scope .pl-9 {\n    padding-left: calc(var(--spacing) * 9);\n  }.mhw-scope .pl-10 {\n    padding-left: calc(var(--spacing) * 10);\n  }.mhw-scope .text-center {\n    text-align: center;\n  }.mhw-scope .text-left {\n    text-align: left;\n  }.mhw-scope .text-2xl {\n    font-size: var(--text-2xl);\n    line-height: var(--tw-leading, var(--text-2xl--line-height));\n  }.mhw-scope .text-base {\n    font-size: var(--text-base);\n    line-height: var(--tw-leading, var(--text-base--line-height));\n  }.mhw-scope .text-lg {\n    font-size: var(--text-lg);\n    line-height: var(--tw-leading, var(--text-lg--line-height));\n  }.mhw-scope .text-sm {\n    font-size: var(--text-sm);\n    line-height: var(--tw-leading, var(--text-sm--line-height));\n  }.mhw-scope .text-xl {\n    font-size: var(--text-xl);\n    line-height: var(--tw-leading, var(--text-xl--line-height));\n  }.mhw-scope .text-xs {\n    font-size: var(--text-xs);\n    line-height: var(--tw-leading, var(--text-xs--line-height));\n  }.mhw-scope .text-\\[11px\\] {\n    font-size: 11px;\n  }.mhw-scope .text-\\[13px\\] {\n    font-size: 13px;\n  }.mhw-scope .text-\\[15px\\] {\n    font-size: 15px;\n  }.mhw-scope .text-\\[17px\\] {\n    font-size: 17px;\n  }.mhw-scope .text-\\[22px\\] {\n    font-size: 22px;\n  }.mhw-scope .leading-none {\n    --tw-leading: 1;\n    line-height: 1;\n  }.mhw-scope .leading-relaxed {\n    --tw-leading: var(--leading-relaxed);\n    line-height: var(--leading-relaxed);\n  }.mhw-scope .leading-snug {\n    --tw-leading: var(--leading-snug);\n    line-height: var(--leading-snug);\n  }.mhw-scope .leading-tight {\n    --tw-leading: var(--leading-tight);\n    line-height: var(--leading-tight);\n  }.mhw-scope .font-bold {\n    --tw-font-weight: var(--font-weight-bold);\n    font-weight: var(--font-weight-bold);\n  }.mhw-scope .font-medium {\n    --tw-font-weight: var(--font-weight-medium);\n    font-weight: var(--font-weight-medium);\n  }.mhw-scope .font-normal {\n    --tw-font-weight: var(--font-weight-normal);\n    font-weight: var(--font-weight-normal);\n  }.mhw-scope .font-semibold {\n    --tw-font-weight: var(--font-weight-semibold);\n    font-weight: var(--font-weight-semibold);\n  }.mhw-scope .break-words {\n    overflow-wrap: break-word;\n  }.mhw-scope .whitespace-nowrap {\n    white-space: nowrap;\n  }.mhw-scope .text-\\[var\\(--appreciation-soft-text\\)\\] {\n    color: var(--appreciation-soft-text);\n  }.mhw-scope .text-\\[var\\(--bg\\)\\] {\n    color: var(--bg);\n  }.mhw-scope .text-\\[var\\(--dim\\)\\] {\n    color: var(--dim);\n  }.mhw-scope .text-\\[var\\(--marvel\\)\\] {\n    color: var(--marvel);\n  }.mhw-scope .text-\\[var\\(--marvel-soft-text\\)\\] {\n    color: var(--marvel-soft-text);\n  }.mhw-scope .text-\\[var\\(--on-accent\\)\\] {\n    color: var(--on-accent);\n  }.mhw-scope .text-\\[var\\(--text\\)\\] {\n    color: var(--text);\n  }.mhw-scope .text-white {\n    color: var(--color-white);\n  }.mhw-scope .text-white\\/50 {\n    color: color-mix(in srgb, #fff 50%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 50%, transparent);\n    }\n  }.mhw-scope .text-white\\/70 {\n    color: color-mix(in srgb, #fff 70%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 70%, transparent);\n    }\n  }.mhw-scope .text-white\\/85 {\n    color: color-mix(in srgb, #fff 85%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 85%, transparent);\n    }\n  }.mhw-scope .tabular-nums {\n    --tw-numeric-spacing: tabular-nums;\n    font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );\n  }.mhw-scope .line-through {\n    text-decoration-line: line-through;\n  }.mhw-scope .underline {\n    text-decoration-line: underline;\n  }.mhw-scope .underline-offset-2 {\n    text-underline-offset: 2px;\n  }.mhw-scope .opacity-40 {\n    opacity: 40%;\n  }.mhw-scope .shadow-\\[2px_2px_0_0_var\\(--shadow\\)\\] {\n    --tw-shadow: 2px 2px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .shadow-\\[3px_3px_0_0_var\\(--shadow\\)\\] {\n    --tw-shadow: 3px 3px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .shadow-lg {\n    --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .outline {\n    outline-style: var(--tw-outline-style);\n    outline-width: 1px;\n  }.mhw-scope .saturate-\\[0\\.55\\] {\n    --tw-saturate: saturate(0.55);\n    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );\n  }.mhw-scope .filter {\n    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );\n  }.mhw-scope .transition-colors {\n    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .transition-opacity {\n    transition-property: opacity;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .transition-transform {\n    transition-property: transform, translate, scale, rotate;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .outline-none {\n    --tw-outline-style: none;\n    outline-style: none;\n  }.mhw-scope .\\[overflow-anchor\\:none\\] {\n    overflow-anchor: none;\n  }.mhw-scope .first\\:mt-2:first-child {\n    margin-top: calc(var(--spacing) * 2);\n  }@media (hover: hover) {.mhw-scope .hover\\:text-\\[var\\(--text\\)\\]:hover {\n      color: var(--text);\n    }\n  }.mhw-scope .focus-visible\\:border-\\[var\\(--text\\)\\]:focus-visible {\n    border-color: var(--text);\n  }.mhw-scope .active\\:translate-x-0\\.5:active {\n    --tw-translate-x: calc(var(--spacing) * 0.5);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .active\\:translate-y-0\\.5:active {\n    --tw-translate-y: calc(var(--spacing) * 0.5);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .active\\:bg-\\[var\\(--bg\\)\\]:active {\n    background-color: var(--bg);\n  }.mhw-scope .active\\:shadow-\\[1px_1px_0_0_var\\(--shadow\\)\\]:active {\n    --tw-shadow: 1px 1px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .disabled\\:opacity-40:disabled {\n    opacity: 40%;\n  }.mhw-scope .disabled\\:opacity-60:disabled {\n    opacity: 60%;\n  }@media (prefers-reduced-motion: no-preference) {.mhw-scope .motion-safe\\:animate-pulse {\n      animation: var(--animate-pulse);\n    }.mhw-scope .motion-safe\\:animate-spin {\n      animation: var(--animate-spin);\n    }\n  }@media (width >= 40rem) {.mhw-scope .sm\\:col-span-2 {\n      grid-column: span 2 / span 2;\n    }.mhw-scope .sm\\:w-\\[52\\%\\] {\n      width: 52%;\n    }.mhw-scope .sm\\:max-w-md {\n      max-width: var(--container-md);\n    }.mhw-scope .sm\\:grid-cols-2 {\n      grid-template-columns: repeat(2, minmax(0, 1fr));\n    }.mhw-scope .sm\\:grid-cols-3 {\n      grid-template-columns: repeat(3, minmax(0, 1fr));\n    }.mhw-scope .sm\\:items-center {\n      align-items: center;\n    }.mhw-scope .sm\\:gap-4 {\n      gap: calc(var(--spacing) * 4);\n    }.mhw-scope .sm\\:rounded-2xl {\n      border-radius: var(--radius-2xl);\n    }.mhw-scope .sm\\:p-6 {\n      padding: calc(var(--spacing) * 6);\n    }.mhw-scope .sm\\:px-6 {\n      padding-inline: calc(var(--spacing) * 6);\n    }.mhw-scope .sm\\:text-\\[13px\\] {\n      font-size: 13px;\n    }\n  }@media (width >= 64rem) {.mhw-scope .lg\\:px-8 {\n      padding-inline: calc(var(--spacing) * 8);\n    }\n  }@container (width >= 36rem) {.mhw-scope .\\@xl\\:grid-cols-2 {\n      grid-template-columns: repeat(2, minmax(0, 1fr));\n    }.mhw-scope .\\@xl\\:grid-cols-3 {\n      grid-template-columns: repeat(3, minmax(0, 1fr));\n    }.mhw-scope .\\@xl\\:grid-cols-4 {\n      grid-template-columns: repeat(4, minmax(0, 1fr));\n    }\n  }@container (width >= 56rem) {.mhw-scope .\\@4xl\\:grid-cols-4 {\n      grid-template-columns: repeat(4, minmax(0, 1fr));\n    }\n  }.mhw-scope .\\[\\&\\:\\:-webkit-details-marker\\]\\:hidden::-webkit-details-marker {\n    display: none;\n  }.mhw-scope .\\[\\&\\:\\:-webkit-search-cancel-button\\]\\:hidden::-webkit-search-cancel-button {\n    display: none;\n  }\n}.mhw-scope {\n  color-scheme: light dark;\n  --bg: #eef0f4;\n  --surface: #ffffff;\n  --text: #171922;\n  --dim: #5d6373;\n  --line: #d8dce6;\n  --ink: #171922;\n  --shadow: #171922;\n  --border: #d8dce6;\n  --accent: #171922;\n  --on-accent: #ffffff;\n  --radius: 12px;\n  --dc: #1f6fd6;\n  --marvel: #d7263d;\n  --dc-badge: #1f6fd6;\n  --marvel-badge: #d7263d;\n  --dc-soft: #e2edfb;\n  --dc-soft-text: #185aa9;\n  --marvel-soft: #fbe7ea;\n  --marvel-soft-text: #b81f33;\n  --pref-character: #0f766e;\n  --pref-artist: #7c3aed;\n  --pref-character-badge: #0f766e;\n  --pref-artist-badge: #7c3aed;\n  --pref-series: #be185d;\n  --pref-series-badge: #be185d;\n  --preorder: #b45309;\n  --preorder-badge: #b45309;\n  --preorder-soft: #fef3c7;\n  --preorder-soft-text: #92400e;\n  --appreciation: #166534;\n  --appreciation-badge: #166534;\n  --appreciation-soft: #dcfce7;\n  --appreciation-soft-text: #166534;\n  --foc-critical-badge: #b91c1c;\n  --foc-critical-soft: #fee2e2;\n  --foc-critical-soft-text: #991b1b;\n  --foc-warn-badge: #c2410c;\n  --foc-warn-soft: #ffedd5;\n  --foc-warn-soft-text: #9a3412;\n  --dot: rgba(23, 25, 34, 0.13);\n  --chip: #ffffff;\n  --space-surface: var(--surface);\n  --space-surface-alt: var(--surface);\n  --space-muted: var(--dim);\n  --space-border: var(--border);\n  --space-accent: var(--accent);\n}body[data-ds-dark-theme] .mhw-scope {\n    --bg: #12131a;\n    --surface: #1c1e28;\n    --text: #f2f0e9;\n    --dim: #9aa0b4;\n    --line: #2c2f3d;\n    --ink: #4a4f66;\n    --shadow: rgba(0, 0, 0, 0.55);\n    --border: #2c2f3d;\n    --accent: #f2f0e9;\n    --on-accent: #12131a;\n    --dc: #4d9bff;\n    --marvel: #ff4d5e;\n    --dc-badge: #1f6fd6;\n    --marvel-badge: #d7263d;\n    --dc-soft: #1a2a42;\n    --dc-soft-text: #4d9bff;\n    --marvel-soft: #3a1d24;\n    --marvel-soft-text: #ff4d5e;\n    --pref-character: #2dd4bf;\n    --pref-artist: #a78bfa;\n    --pref-character-badge: #0f766e;\n    --pref-artist-badge: #7c3aed;\n    --pref-series: #f472b6;\n    --pref-series-badge: #be185d;\n    --preorder: #fbbf24;\n    --preorder-badge: #b45309;\n    --preorder-soft: #3a2c10;\n    --preorder-soft-text: #fcd34d;\n    --appreciation: #4ade80;\n    --appreciation-badge: #166534;\n    --appreciation-soft: #14301d;\n    --appreciation-soft-text: #86efac;\n    --foc-critical-badge: #b91c1c;\n    --foc-critical-soft: #3b1518;\n    --foc-critical-soft-text: #fca5a5;\n    --foc-warn-badge: #c2410c;\n    --foc-warn-soft: #3a2110;\n    --foc-warn-soft-text: #fdba74;\n    --dot: rgba(242, 240, 233, 0.11);\n    --chip: #232633;\n  }\n.mhw-scope .halftone {\n  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.3px);\n  background-size: 14px 14px;\n}.mhw-scope .font-display {\n  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;\n  font-weight: 800;\n  letter-spacing: 0.01em;\n}.mhw-scope {\n  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;\n}.mhw-scope .no-scrollbar {\n  scrollbar-width: none;\n}.mhw-scope .no-scrollbar::-webkit-scrollbar {\n  display: none;\n}.mhw-scope .h-scroll {\n  overflow-x: auto;\n  touch-action: pan-x pan-y;\n  overscroll-behavior-x: contain;\n  -webkit-overflow-scrolling: touch;\n  scrollbar-width: none;\n}.mhw-scope .h-scroll::-webkit-scrollbar {\n  display: none;\n}.mhw-scope .h-scroll > *, .mhw-scope .h-scroll button, .mhw-scope .h-scroll a {\n  touch-action: pan-x pan-y;\n}.mhw-scope .h-scroll img {\n  -webkit-user-drag: none;\n  user-select: none;\n}@media (hover: hover) and (pointer: fine) {.mhw-scope .h-scroll, .mhw-scope .h-scroll * {\n    cursor: grab;\n  }.mhw-scope .h-scroll.is-dragging, .mhw-scope .h-scroll.is-dragging * {\n    cursor: grabbing !important;\n  }\n}.mhw-scope .h-scroll.is-dragging {\n  user-select: none;\n}.mhw-scope .h-scroll.is-dragging, .mhw-scope .h-scroll.snap-off {\n  scroll-snap-type: none;\n}@layer base {.mhw-scope button, .mhw-scope [role="button"], .mhw-scope select, .mhw-scope summary, .mhw-scope input:not([type="checkbox"], [type="radio"]) {\n    min-height: 2.75rem;\n  }.mhw-scope :focus-visible {\n    outline: 2px solid var(--dc);\n    outline-offset: 2px;\n  }\n}@media (prefers-reduced-motion: reduce) {.mhw-scope *, .mhw-scope *::before, .mhw-scope *::after {\n    transition-duration: 0.01ms !important;\n    scroll-behavior: auto !important;\n  }\n}.mhw-scope .cv-auto {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 132px;\n}.mhw-scope .hatch-space-root {\n  min-height: 100dvh;\n}@property --tw-translate-x {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-translate-y {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-translate-z {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-scroll-snap-strictness {\n  syntax: "*";\n  inherits: false;\n  initial-value: proximity;\n}@property --tw-divide-x-reverse {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-border-style {\n  syntax: "*";\n  inherits: false;\n  initial-value: solid;\n}@property --tw-divide-y-reverse {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-leading {\n  syntax: "*";\n  inherits: false;\n}@property --tw-font-weight {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ordinal {\n  syntax: "*";\n  inherits: false;\n}@property --tw-slashed-zero {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-figure {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-spacing {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-fraction {\n  syntax: "*";\n  inherits: false;\n}@property --tw-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-inset-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-inset-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-inset-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-ring-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ring-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-inset-ring-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-inset-ring-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-ring-inset {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ring-offset-width {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}@property --tw-ring-offset-color {\n  syntax: "*";\n  inherits: false;\n  initial-value: #fff;\n}@property --tw-ring-offset-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-outline-style {\n  syntax: "*";\n  inherits: false;\n  initial-value: solid;\n}@property --tw-blur {\n  syntax: "*";\n  inherits: false;\n}@property --tw-brightness {\n  syntax: "*";\n  inherits: false;\n}@property --tw-contrast {\n  syntax: "*";\n  inherits: false;\n}@property --tw-grayscale {\n  syntax: "*";\n  inherits: false;\n}@property --tw-hue-rotate {\n  syntax: "*";\n  inherits: false;\n}@property --tw-invert {\n  syntax: "*";\n  inherits: false;\n}@property --tw-opacity {\n  syntax: "*";\n  inherits: false;\n}@property --tw-saturate {\n  syntax: "*";\n  inherits: false;\n}@property --tw-sepia {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-drop-shadow-size {\n  syntax: "*";\n  inherits: false;\n}@keyframes spin {to {\n    transform: rotate(360deg);\n  }\n}@keyframes pulse {50% {\n    opacity: 0.5;\n  }\n}@layer properties {@supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {.mhw-scope *, .mhw-scope ::before, .mhw-scope ::after, .mhw-scope ::backdrop {\n      --tw-translate-x: 0;\n      --tw-translate-y: 0;\n      --tw-translate-z: 0;\n      --tw-scroll-snap-strictness: proximity;\n      --tw-divide-x-reverse: 0;\n      --tw-border-style: solid;\n      --tw-divide-y-reverse: 0;\n      --tw-leading: initial;\n      --tw-font-weight: initial;\n      --tw-ordinal: initial;\n      --tw-slashed-zero: initial;\n      --tw-numeric-figure: initial;\n      --tw-numeric-spacing: initial;\n      --tw-numeric-fraction: initial;\n      --tw-shadow: 0 0 #0000;\n      --tw-shadow-color: initial;\n      --tw-shadow-alpha: 100%;\n      --tw-inset-shadow: 0 0 #0000;\n      --tw-inset-shadow-color: initial;\n      --tw-inset-shadow-alpha: 100%;\n      --tw-ring-color: initial;\n      --tw-ring-shadow: 0 0 #0000;\n      --tw-inset-ring-color: initial;\n      --tw-inset-ring-shadow: 0 0 #0000;\n      --tw-ring-inset: initial;\n      --tw-ring-offset-width: 0px;\n      --tw-ring-offset-color: #fff;\n      --tw-ring-offset-shadow: 0 0 #0000;\n      --tw-outline-style: solid;\n      --tw-blur: initial;\n      --tw-brightness: initial;\n      --tw-contrast: initial;\n      --tw-grayscale: initial;\n      --tw-hue-rotate: initial;\n      --tw-invert: initial;\n      --tw-opacity: initial;\n      --tw-saturate: initial;\n      --tw-sepia: initial;\n      --tw-drop-shadow: initial;\n      --tw-drop-shadow-color: initial;\n      --tw-drop-shadow-alpha: 100%;\n      --tw-drop-shadow-size: initial;\n    }\n  }\n}\n';
+var theme_scoped_default = '/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n@layer theme, base, components, utilities;@layer theme {.mhw-scope, .mhw-scope {\n    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",\n      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",\n      "Segoe UI Symbol", "Noto Color Emoji";\n    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",\n      "Courier New", monospace;\n    --color-black: #000;\n    --color-white: #fff;\n    --spacing: 0.25rem;\n    --container-md: 28rem;\n    --container-lg: 32rem;\n    --text-xs: 12px;\n    --text-xs--line-height: 16px;\n    --text-sm: 14px;\n    --text-sm--line-height: 20px;\n    --text-base: 16px;\n    --text-base--line-height: 24px;\n    --text-lg: 18px;\n    --text-lg--line-height: 28px;\n    --text-xl: 20px;\n    --text-xl--line-height: 28px;\n    --text-2xl: 24px;\n    --text-2xl--line-height: 32px;\n    --font-weight-normal: 400;\n    --font-weight-medium: 500;\n    --font-weight-semibold: 600;\n    --font-weight-bold: 700;\n    --font-weight-black: 900;\n    --leading-tight: 1.25;\n    --leading-snug: 1.375;\n    --leading-relaxed: 1.625;\n    --radius-md: 0.375rem;\n    --radius-lg: 0.5rem;\n    --radius-xl: 0.75rem;\n    --radius-2xl: 1rem;\n    --animate-spin: spin 1s linear infinite;\n    --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;\n    --default-transition-duration: 150ms;\n    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);\n    --default-font-family: var(--font-sans);\n    --default-mono-font-family: var(--font-mono);\n  }\n}@layer base {.mhw-scope *, .mhw-scope ::after, .mhw-scope ::before, .mhw-scope ::backdrop, .mhw-scope ::file-selector-button {\n    box-sizing: border-box;\n    margin: 0;\n    padding: 0;\n    border: 0 solid;\n  }.mhw-scope, .mhw-scope {\n    line-height: 1.5;\n    -webkit-text-size-adjust: 100%;\n    tab-size: 4;\n    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");\n    font-feature-settings: var(--default-font-feature-settings, normal);\n    font-variation-settings: var(--default-font-variation-settings, normal);\n    -webkit-tap-highlight-color: transparent;\n  }.mhw-scope hr {\n    height: 0;\n    color: inherit;\n    border-top-width: 1px;\n  }.mhw-scope abbr:where([title]) {\n    -webkit-text-decoration: underline dotted;\n    text-decoration: underline dotted;\n  }.mhw-scope h1, .mhw-scope h2, .mhw-scope h3, .mhw-scope h4, .mhw-scope h5, .mhw-scope h6 {\n    font-size: inherit;\n    font-weight: inherit;\n  }.mhw-scope a {\n    color: inherit;\n    -webkit-text-decoration: inherit;\n    text-decoration: inherit;\n  }.mhw-scope b, .mhw-scope strong {\n    font-weight: bolder;\n  }.mhw-scope code, .mhw-scope kbd, .mhw-scope samp, .mhw-scope pre {\n    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);\n    font-feature-settings: var(--default-mono-font-feature-settings, normal);\n    font-variation-settings: var(--default-mono-font-variation-settings, normal);\n    font-size: 1em;\n  }.mhw-scope small {\n    font-size: 80%;\n  }.mhw-scope sub, .mhw-scope sup {\n    font-size: 75%;\n    line-height: 0;\n    position: relative;\n    vertical-align: baseline;\n  }.mhw-scope sub {\n    bottom: -0.25em;\n  }.mhw-scope sup {\n    top: -0.5em;\n  }.mhw-scope table {\n    text-indent: 0;\n    border-color: inherit;\n    border-collapse: collapse;\n  }.mhw-scope :-moz-focusring:where(:not(iframe)) {\n    outline: auto;\n  }.mhw-scope progress {\n    vertical-align: baseline;\n  }.mhw-scope summary {\n    display: list-item;\n  }.mhw-scope ol, .mhw-scope ul, .mhw-scope menu {\n    list-style: none;\n  }.mhw-scope img, .mhw-scope svg, .mhw-scope video, .mhw-scope canvas, .mhw-scope audio, .mhw-scope iframe, .mhw-scope embed, .mhw-scope object {\n    display: block;\n    vertical-align: middle;\n  }.mhw-scope img, .mhw-scope video {\n    max-width: 100%;\n    height: auto;\n  }.mhw-scope button, .mhw-scope input, .mhw-scope select, .mhw-scope optgroup, .mhw-scope textarea, .mhw-scope ::file-selector-button {\n    font: inherit;\n    font-feature-settings: inherit;\n    font-variation-settings: inherit;\n    letter-spacing: inherit;\n    color: inherit;\n    border-radius: 0;\n    background-color: transparent;\n    opacity: 1;\n  }.mhw-scope :where(select:is([multiple], [size])) optgroup {\n    font-weight: bolder;\n  }.mhw-scope :where(select:is([multiple], [size])) optgroup option {\n    padding-inline-start: 20px;\n  }.mhw-scope ::file-selector-button {\n    margin-inline-end: 4px;\n  }.mhw-scope ::placeholder {\n    opacity: 1;\n  }@supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {.mhw-scope ::placeholder {\n      color: currentcolor;@supports (color: color-mix(in lab, red, red)) {\n        color: color-mix(in oklab, currentcolor 50%, transparent);\n      }\n    }\n  }.mhw-scope textarea {\n    resize: vertical;\n  }.mhw-scope ::-webkit-search-decoration {\n    -webkit-appearance: none;\n  }.mhw-scope ::-webkit-date-and-time-value {\n    min-height: 1lh;\n    text-align: inherit;\n  }.mhw-scope ::-webkit-datetime-edit {\n    display: inline-flex;\n  }.mhw-scope ::-webkit-datetime-edit-fields-wrapper {\n    padding: 0;\n  }.mhw-scope ::-webkit-datetime-edit, .mhw-scope ::-webkit-datetime-edit-year-field, .mhw-scope ::-webkit-datetime-edit-month-field, .mhw-scope ::-webkit-datetime-edit-day-field, .mhw-scope ::-webkit-datetime-edit-hour-field, .mhw-scope ::-webkit-datetime-edit-minute-field, .mhw-scope ::-webkit-datetime-edit-second-field, .mhw-scope ::-webkit-datetime-edit-millisecond-field, .mhw-scope ::-webkit-datetime-edit-meridiem-field {\n    padding-block: 0;\n  }.mhw-scope ::-webkit-calendar-picker-indicator {\n    line-height: 1;\n  }.mhw-scope :-moz-ui-invalid {\n    box-shadow: none;\n  }.mhw-scope button, .mhw-scope input:where([type="button"], [type="reset"], [type="submit"]), .mhw-scope ::file-selector-button {\n    appearance: button;\n  }.mhw-scope ::-webkit-inner-spin-button, .mhw-scope ::-webkit-outer-spin-button {\n    height: auto;\n  }.mhw-scope [hidden]:where(:not([hidden="until-found"])) {\n    display: none !important;\n  }\n}@layer utilities {.mhw-scope .\\@container {\n    container-type: inline-size;\n  }.mhw-scope .pointer-events-none {\n    pointer-events: none;\n  }.mhw-scope .visible {\n    visibility: visible;\n  }.mhw-scope .sr-only {\n    position: absolute;\n    width: 1px;\n    height: 1px;\n    padding: 0;\n    margin: -1px;\n    overflow: hidden;\n    clip-path: inset(50%);\n    white-space: nowrap;\n    border-width: 0;\n  }.mhw-scope .absolute {\n    position: absolute;\n  }.mhw-scope .fixed {\n    position: fixed;\n  }.mhw-scope .relative {\n    position: relative;\n  }.mhw-scope .sticky {\n    position: sticky;\n  }.mhw-scope .inset-0 {\n    inset: 0px;\n  }.mhw-scope .top-0 {\n    top: 0px;\n  }.mhw-scope .top-1\\/2 {\n    top: calc(1 / 2 * 100%);\n  }.mhw-scope .top-3 {\n    top: calc(var(--spacing) * 3);\n  }.mhw-scope .top-safe-offset-3 {\n    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);\n  }.mhw-scope .right-0 {\n    right: 0px;\n  }.mhw-scope .right-1 {\n    right: var(--spacing);\n  }.mhw-scope .right-2 {\n    right: calc(var(--spacing) * 2);\n  }.mhw-scope .right-3 {\n    right: calc(var(--spacing) * 3);\n  }.mhw-scope .right-4 {\n    right: calc(var(--spacing) * 4);\n  }.mhw-scope .bottom-24 {\n    bottom: calc(var(--spacing) * 24);\n  }.mhw-scope .bottom-safe-offset-4 {\n    bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);\n  }.mhw-scope .bottom-safe-offset-6 {\n    bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5rem);\n  }.mhw-scope .left-0 {\n    left: 0px;\n  }.mhw-scope .left-1\\/2 {\n    left: calc(1 / 2 * 100%);\n  }.mhw-scope .left-2 {\n    left: calc(var(--spacing) * 2);\n  }.mhw-scope .left-3\\.5 {\n    left: calc(var(--spacing) * 3.5);\n  }.mhw-scope .z-10 {\n    z-index: 10;\n  }.mhw-scope .z-40 {\n    z-index: 40;\n  }.mhw-scope .z-50 {\n    z-index: 50;\n  }.mhw-scope .z-\\[60\\] {\n    z-index: 60;\n  }.mhw-scope .z-\\[70\\] {\n    z-index: 70;\n  }.mhw-scope .z-\\[80\\] {\n    z-index: 80;\n  }.mhw-scope .-mx-5 {\n    margin-inline: calc(var(--spacing) * -5);\n  }.mhw-scope .mx-1 {\n    margin-inline: var(--spacing);\n  }.mhw-scope .mx-auto {\n    margin-inline: auto;\n  }.mhw-scope .-my-2\\.5 {\n    margin-block: calc(var(--spacing) * -2.5);\n  }.mhw-scope .-mt-5 {\n    margin-top: calc(var(--spacing) * -5);\n  }.mhw-scope .mt-0\\.5 {\n    margin-top: calc(var(--spacing) * 0.5);\n  }.mhw-scope .mt-1 {\n    margin-top: var(--spacing);\n  }.mhw-scope .mt-1\\.5 {\n    margin-top: calc(var(--spacing) * 1.5);\n  }.mhw-scope .mt-2 {\n    margin-top: calc(var(--spacing) * 2);\n  }.mhw-scope .mt-2\\.5 {\n    margin-top: calc(var(--spacing) * 2.5);\n  }.mhw-scope .mt-3 {\n    margin-top: calc(var(--spacing) * 3);\n  }.mhw-scope .mt-4 {\n    margin-top: calc(var(--spacing) * 4);\n  }.mhw-scope .mt-5 {\n    margin-top: calc(var(--spacing) * 5);\n  }.mhw-scope .mt-6 {\n    margin-top: calc(var(--spacing) * 6);\n  }.mhw-scope .mt-8 {\n    margin-top: calc(var(--spacing) * 8);\n  }.mhw-scope .mt-10 {\n    margin-top: calc(var(--spacing) * 10);\n  }.mhw-scope .mt-auto {\n    margin-top: auto;\n  }.mhw-scope .-mb-px {\n    margin-bottom: -1px;\n  }.mhw-scope .mb-2 {\n    margin-bottom: calc(var(--spacing) * 2);\n  }.mhw-scope .mb-3 {\n    margin-bottom: calc(var(--spacing) * 3);\n  }.mhw-scope .ml-1 {\n    margin-left: var(--spacing);\n  }.mhw-scope .ml-1\\.5 {\n    margin-left: calc(var(--spacing) * 1.5);\n  }.mhw-scope .ml-2 {\n    margin-left: calc(var(--spacing) * 2);\n  }.mhw-scope .ml-auto {\n    margin-left: auto;\n  }.mhw-scope .line-clamp-2 {\n    overflow: hidden;\n    display: -webkit-box;\n    -webkit-box-orient: vertical;\n    -webkit-line-clamp: 2;\n  }.mhw-scope .block {\n    display: block;\n  }.mhw-scope .flex {\n    display: flex;\n  }.mhw-scope .grid {\n    display: grid;\n  }.mhw-scope .hidden {\n    display: none;\n  }.mhw-scope .inline-block {\n    display: inline-block;\n  }.mhw-scope .inline-flex {\n    display: inline-flex;\n  }.mhw-scope .aspect-\\[480\\/738\\] {\n    aspect-ratio: 480/738;\n  }.mhw-scope .h-0\\.5 {\n    height: calc(var(--spacing) * 0.5);\n  }.mhw-scope .h-1\\.5 {\n    height: calc(var(--spacing) * 1.5);\n  }.mhw-scope .h-2 {\n    height: calc(var(--spacing) * 2);\n  }.mhw-scope .h-3\\.5 {\n    height: calc(var(--spacing) * 3.5);\n  }.mhw-scope .h-4 {\n    height: calc(var(--spacing) * 4);\n  }.mhw-scope .h-4\\.5 {\n    height: calc(var(--spacing) * 4.5);\n  }.mhw-scope .h-5 {\n    height: calc(var(--spacing) * 5);\n  }.mhw-scope .h-6 {\n    height: calc(var(--spacing) * 6);\n  }.mhw-scope .h-8 {\n    height: calc(var(--spacing) * 8);\n  }.mhw-scope .h-9 {\n    height: calc(var(--spacing) * 9);\n  }.mhw-scope .h-11 {\n    height: calc(var(--spacing) * 11);\n  }.mhw-scope .h-12 {\n    height: calc(var(--spacing) * 12);\n  }.mhw-scope .h-full {\n    height: 100%;\n  }.mhw-scope .h-px {\n    height: 1px;\n  }.mhw-scope .max-h-\\[66dvh\\] {\n    max-height: 66dvh;\n  }.mhw-scope .max-h-\\[92dvh\\] {\n    max-height: 92dvh;\n  }.mhw-scope .max-h-\\[94dvh\\] {\n    max-height: 94dvh;\n  }.mhw-scope .max-h-full {\n    max-height: 100%;\n  }.mhw-scope .min-h-0 {\n    min-height: 0px;\n  }.mhw-scope .min-h-5 {\n    min-height: calc(var(--spacing) * 5);\n  }.mhw-scope .min-h-8 {\n    min-height: calc(var(--spacing) * 8);\n  }.mhw-scope .min-h-9 {\n    min-height: calc(var(--spacing) * 9);\n  }.mhw-scope .min-h-10 {\n    min-height: calc(var(--spacing) * 10);\n  }.mhw-scope .min-h-11 {\n    min-height: calc(var(--spacing) * 11);\n  }.mhw-scope .min-h-dvh-safe {\n    min-height: 100dvh;\n  }.mhw-scope .w-1\\/2 {\n    width: calc(1 / 2 * 100%);\n  }.mhw-scope .w-2\\/3 {\n    width: calc(2 / 3 * 100%);\n  }.mhw-scope .w-3\\.5 {\n    width: calc(var(--spacing) * 3.5);\n  }.mhw-scope .w-3\\/4 {\n    width: calc(3 / 4 * 100%);\n  }.mhw-scope .w-4 {\n    width: calc(var(--spacing) * 4);\n  }.mhw-scope .w-4\\.5 {\n    width: calc(var(--spacing) * 4.5);\n  }.mhw-scope .w-5 {\n    width: calc(var(--spacing) * 5);\n  }.mhw-scope .w-6 {\n    width: calc(var(--spacing) * 6);\n  }.mhw-scope .w-8 {\n    width: calc(var(--spacing) * 8);\n  }.mhw-scope .w-9 {\n    width: calc(var(--spacing) * 9);\n  }.mhw-scope .w-11 {\n    width: calc(var(--spacing) * 11);\n  }.mhw-scope .w-12 {\n    width: calc(var(--spacing) * 12);\n  }.mhw-scope .w-16 {\n    width: calc(var(--spacing) * 16);\n  }.mhw-scope .w-24 {\n    width: calc(var(--spacing) * 24);\n  }.mhw-scope .w-\\[72\\%\\] {\n    width: 72%;\n  }.mhw-scope .w-\\[72px\\] {\n    width: 72px;\n  }.mhw-scope .w-\\[min\\(100\\%\\,24\\.7dvh\\)\\] {\n    width: min(100%, 24.7dvh);\n  }.mhw-scope .w-auto {\n    width: auto;\n  }.mhw-scope .w-full {\n    width: 100%;\n  }.mhw-scope .w-max {\n    width: max-content;\n  }.mhw-scope .max-w-\\[640px\\] {\n    max-width: 640px;\n  }.mhw-scope .max-w-\\[1120px\\] {\n    max-width: 1120px;\n  }.mhw-scope .max-w-\\[calc\\(100vw-2rem\\)\\] {\n    max-width: calc(100vw - 2rem);\n  }.mhw-scope .max-w-full {\n    max-width: 100%;\n  }.mhw-scope .max-w-lg {\n    max-width: var(--container-lg);\n  }.mhw-scope .max-w-md {\n    max-width: var(--container-md);\n  }.mhw-scope .min-w-0 {\n    min-width: 0px;\n  }.mhw-scope .min-w-4 {\n    min-width: calc(var(--spacing) * 4);\n  }.mhw-scope .min-w-5 {\n    min-width: calc(var(--spacing) * 5);\n  }.mhw-scope .min-w-\\[430px\\] {\n    min-width: 430px;\n  }.mhw-scope .flex-1 {\n    flex: 1;\n  }.mhw-scope .shrink-0 {\n    flex-shrink: 0;\n  }.mhw-scope .grow {\n    flex-grow: 1;\n  }.mhw-scope .border-collapse {\n    border-collapse: collapse;\n  }.mhw-scope .-translate-x-1\\/2 {\n    --tw-translate-x: calc(calc(1 / 2 * 100%) * -1);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .-translate-y-1\\/2 {\n    --tw-translate-y: calc(calc(1 / 2 * 100%) * -1);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .-rotate-90 {\n    rotate: calc(90deg * -1);\n  }.mhw-scope .rotate-180 {\n    rotate: 180deg;\n  }.mhw-scope .cursor-pointer {\n    cursor: pointer;\n  }.mhw-scope .resize {\n    resize: both;\n  }.mhw-scope .snap-x {\n    scroll-snap-type: x var(--tw-scroll-snap-strictness);\n  }.mhw-scope .snap-mandatory {\n    --tw-scroll-snap-strictness: mandatory;\n  }.mhw-scope .snap-center {\n    scroll-snap-align: center;\n  }.mhw-scope .list-none {\n    list-style-type: none;\n  }.mhw-scope .grid-cols-1 {\n    grid-template-columns: repeat(1, minmax(0, 1fr));\n  }.mhw-scope .grid-cols-2 {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }.mhw-scope .grid-cols-3 {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n  }.mhw-scope .flex-col {\n    flex-direction: column;\n  }.mhw-scope .flex-wrap {\n    flex-wrap: wrap;\n  }.mhw-scope .items-baseline {\n    align-items: baseline;\n  }.mhw-scope .items-center {\n    align-items: center;\n  }.mhw-scope .items-end {\n    align-items: flex-end;\n  }.mhw-scope .items-start {\n    align-items: flex-start;\n  }.mhw-scope .items-stretch {\n    align-items: stretch;\n  }.mhw-scope .justify-between {\n    justify-content: space-between;\n  }.mhw-scope .justify-center {\n    justify-content: center;\n  }.mhw-scope .justify-end {\n    justify-content: flex-end;\n  }.mhw-scope .gap-0\\.5 {\n    gap: calc(var(--spacing) * 0.5);\n  }.mhw-scope .gap-1 {\n    gap: var(--spacing);\n  }.mhw-scope .gap-1\\.5 {\n    gap: calc(var(--spacing) * 1.5);\n  }.mhw-scope .gap-2 {\n    gap: calc(var(--spacing) * 2);\n  }.mhw-scope .gap-2\\.5 {\n    gap: calc(var(--spacing) * 2.5);\n  }.mhw-scope .gap-3 {\n    gap: calc(var(--spacing) * 3);\n  }.mhw-scope .gap-4 {\n    gap: calc(var(--spacing) * 4);\n  }.mhw-scope .gap-x-1 {\n    column-gap: var(--spacing);\n  }.mhw-scope .gap-x-1\\.5 {\n    column-gap: calc(var(--spacing) * 1.5);\n  }.mhw-scope .gap-x-2 {\n    column-gap: calc(var(--spacing) * 2);\n  }.mhw-scope .gap-x-3 {\n    column-gap: calc(var(--spacing) * 3);\n  }.mhw-scope .gap-x-4 {\n    column-gap: calc(var(--spacing) * 4);\n  }.mhw-scope .gap-y-0\\.5 {\n    row-gap: calc(var(--spacing) * 0.5);\n  }.mhw-scope .gap-y-1 {\n    row-gap: var(--spacing);\n  }.mhw-scope .gap-y-2 {\n    row-gap: calc(var(--spacing) * 2);\n  }.mhw-scope :where(.divide-x > :not(:last-child)) {\n    --tw-divide-x-reverse: 0;\n    border-inline-style: var(--tw-border-style);\n    border-inline-start-width: calc(1px * var(--tw-divide-x-reverse));\n    border-inline-end-width: calc(1px * calc(1 - var(--tw-divide-x-reverse)));\n  }.mhw-scope :where(.divide-y > :not(:last-child)) {\n    --tw-divide-y-reverse: 0;\n    border-bottom-style: var(--tw-border-style);\n    border-top-style: var(--tw-border-style);\n    border-top-width: calc(1px * var(--tw-divide-y-reverse));\n    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));\n  }.mhw-scope :where(.divide-\\[var\\(--line\\)\\] > :not(:last-child)) {\n    border-color: var(--line);\n  }.mhw-scope .self-start {\n    align-self: flex-start;\n  }.mhw-scope .truncate {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }.mhw-scope .overflow-hidden {\n    overflow: hidden;\n  }.mhw-scope .overflow-x-auto {\n    overflow-x: auto;\n  }.mhw-scope .overflow-y-auto {\n    overflow-y: auto;\n  }.mhw-scope .rounded {\n    border-radius: 0.25rem;\n  }.mhw-scope .rounded-2xl {\n    border-radius: var(--radius-2xl);\n  }.mhw-scope .rounded-full {\n    border-radius: calc(infinity * 1px);\n  }.mhw-scope .rounded-lg {\n    border-radius: var(--radius-lg);\n  }.mhw-scope .rounded-md {\n    border-radius: var(--radius-md);\n  }.mhw-scope .rounded-xl {\n    border-radius: var(--radius-xl);\n  }.mhw-scope .rounded-t-2xl {\n    border-top-left-radius: var(--radius-2xl);\n    border-top-right-radius: var(--radius-2xl);\n  }.mhw-scope .border {\n    border-style: var(--tw-border-style);\n    border-width: 1px;\n  }.mhw-scope .border-\\[1\\.5px\\] {\n    border-style: var(--tw-border-style);\n    border-width: 1.5px;\n  }.mhw-scope .border-t {\n    border-top-style: var(--tw-border-style);\n    border-top-width: 1px;\n  }.mhw-scope .border-t-2 {\n    border-top-style: var(--tw-border-style);\n    border-top-width: 2px;\n  }.mhw-scope .border-b {\n    border-bottom-style: var(--tw-border-style);\n    border-bottom-width: 1px;\n  }.mhw-scope .border-b-2 {\n    border-bottom-style: var(--tw-border-style);\n    border-bottom-width: 2px;\n  }.mhw-scope .border-dashed {\n    --tw-border-style: dashed;\n    border-style: dashed;\n  }.mhw-scope .border-\\[var\\(--accent\\)\\] {\n    border-color: var(--accent);\n  }.mhw-scope .border-\\[var\\(--control-border\\)\\] {\n    border-color: var(--control-border);\n  }.mhw-scope .border-\\[var\\(--ink\\)\\] {\n    border-color: var(--ink);\n  }.mhw-scope .border-\\[var\\(--line\\)\\] {\n    border-color: var(--line);\n  }.mhw-scope .border-\\[var\\(--text\\)\\] {\n    border-color: var(--text);\n  }.mhw-scope .border-transparent {\n    border-color: transparent;\n  }.mhw-scope .border-white\\/70 {\n    border-color: color-mix(in srgb, #fff 70%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      border-color: color-mix(in oklab, var(--color-white) 70%, transparent);\n    }\n  }.mhw-scope .bg-\\[var\\(--accent\\)\\] {\n    background-color: var(--accent);\n  }.mhw-scope .bg-\\[var\\(--appreciation-soft\\)\\] {\n    background-color: var(--appreciation-soft);\n  }.mhw-scope .bg-\\[var\\(--bg\\)\\] {\n    background-color: var(--bg);\n  }.mhw-scope .bg-\\[var\\(--chip\\)\\] {\n    background-color: var(--chip);\n  }.mhw-scope .bg-\\[var\\(--line\\)\\] {\n    background-color: var(--line);\n  }.mhw-scope .bg-\\[var\\(--marvel\\)\\] {\n    background-color: var(--marvel);\n  }.mhw-scope .bg-\\[var\\(--marvel-badge\\)\\] {\n    background-color: var(--marvel-badge);\n  }.mhw-scope .bg-\\[var\\(--marvel-soft\\)\\] {\n    background-color: var(--marvel-soft);\n  }.mhw-scope .bg-\\[var\\(--overlay\\)\\] {\n    background-color: var(--overlay);\n  }.mhw-scope .bg-\\[var\\(--preorder\\)\\] {\n    background-color: var(--preorder);\n  }.mhw-scope .bg-\\[var\\(--surface\\)\\] {\n    background-color: var(--surface);\n  }.mhw-scope .bg-\\[var\\(--text\\)\\] {\n    background-color: var(--text);\n  }.mhw-scope .bg-black {\n    background-color: var(--color-black);\n  }.mhw-scope .bg-black\\/50 {\n    background-color: color-mix(in srgb, #000 50%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      background-color: color-mix(in oklab, var(--color-black) 50%, transparent);\n    }\n  }.mhw-scope .bg-black\\/60 {\n    background-color: color-mix(in srgb, #000 60%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      background-color: color-mix(in oklab, var(--color-black) 60%, transparent);\n    }\n  }.mhw-scope .bg-transparent {\n    background-color: transparent;\n  }.mhw-scope .object-contain {\n    object-fit: contain;\n  }.mhw-scope .object-cover {\n    object-fit: cover;\n  }.mhw-scope .object-center {\n    object-position: center;\n  }.mhw-scope .p-2 {\n    padding: calc(var(--spacing) * 2);\n  }.mhw-scope .p-3 {\n    padding: calc(var(--spacing) * 3);\n  }.mhw-scope .p-4 {\n    padding: calc(var(--spacing) * 4);\n  }.mhw-scope .p-6 {\n    padding: calc(var(--spacing) * 6);\n  }.mhw-scope .px-0\\.5 {\n    padding-inline: calc(var(--spacing) * 0.5);\n  }.mhw-scope .px-1 {\n    padding-inline: var(--spacing);\n  }.mhw-scope .px-1\\.5 {\n    padding-inline: calc(var(--spacing) * 1.5);\n  }.mhw-scope .px-2 {\n    padding-inline: calc(var(--spacing) * 2);\n  }.mhw-scope .px-2\\.5 {\n    padding-inline: calc(var(--spacing) * 2.5);\n  }.mhw-scope .px-3 {\n    padding-inline: calc(var(--spacing) * 3);\n  }.mhw-scope .px-3\\.5 {\n    padding-inline: calc(var(--spacing) * 3.5);\n  }.mhw-scope .px-4 {\n    padding-inline: calc(var(--spacing) * 4);\n  }.mhw-scope .px-5 {\n    padding-inline: calc(var(--spacing) * 5);\n  }.mhw-scope .py-0\\.5 {\n    padding-block: calc(var(--spacing) * 0.5);\n  }.mhw-scope .py-1 {\n    padding-block: var(--spacing);\n  }.mhw-scope .py-1\\.5 {\n    padding-block: calc(var(--spacing) * 1.5);\n  }.mhw-scope .py-2 {\n    padding-block: calc(var(--spacing) * 2);\n  }.mhw-scope .py-2\\.5 {\n    padding-block: calc(var(--spacing) * 2.5);\n  }.mhw-scope .py-3 {\n    padding-block: calc(var(--spacing) * 3);\n  }.mhw-scope .py-4 {\n    padding-block: calc(var(--spacing) * 4);\n  }.mhw-scope .py-8 {\n    padding-block: calc(var(--spacing) * 8);\n  }.mhw-scope .py-10 {\n    padding-block: calc(var(--spacing) * 10);\n  }.mhw-scope .py-12 {\n    padding-block: calc(var(--spacing) * 12);\n  }.mhw-scope .py-14 {\n    padding-block: calc(var(--spacing) * 14);\n  }.mhw-scope .py-16 {\n    padding-block: calc(var(--spacing) * 16);\n  }.mhw-scope .py-px {\n    padding-block: 1px;\n  }.mhw-scope .pt-1 {\n    padding-top: var(--spacing);\n  }.mhw-scope .pt-1\\.5 {\n    padding-top: calc(var(--spacing) * 1.5);\n  }.mhw-scope .pt-2 {\n    padding-top: calc(var(--spacing) * 2);\n  }.mhw-scope .pt-2\\.5 {\n    padding-top: calc(var(--spacing) * 2.5);\n  }.mhw-scope .pt-3 {\n    padding-top: calc(var(--spacing) * 3);\n  }.mhw-scope .pt-4 {\n    padding-top: calc(var(--spacing) * 4);\n  }.mhw-scope .pt-5 {\n    padding-top: calc(var(--spacing) * 5);\n  }.mhw-scope .pr-1 {\n    padding-right: var(--spacing);\n  }.mhw-scope .pr-1\\.5 {\n    padding-right: calc(var(--spacing) * 1.5);\n  }.mhw-scope .pr-3\\.5 {\n    padding-right: calc(var(--spacing) * 3.5);\n  }.mhw-scope .pr-9 {\n    padding-right: calc(var(--spacing) * 9);\n  }.mhw-scope .pr-11 {\n    padding-right: calc(var(--spacing) * 11);\n  }.mhw-scope .pb-1 {\n    padding-bottom: var(--spacing);\n  }.mhw-scope .pb-2 {\n    padding-bottom: calc(var(--spacing) * 2);\n  }.mhw-scope .pb-3 {\n    padding-bottom: calc(var(--spacing) * 3);\n  }.mhw-scope .pb-4 {\n    padding-bottom: calc(var(--spacing) * 4);\n  }.mhw-scope .pb-12 {\n    padding-bottom: calc(var(--spacing) * 12);\n  }.mhw-scope .pb-safe-offset-4 {\n    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);\n  }.mhw-scope .pb-safe-offset-5 {\n    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);\n  }.mhw-scope .pl-1\\.5 {\n    padding-left: calc(var(--spacing) * 1.5);\n  }.mhw-scope .pl-3\\.5 {\n    padding-left: calc(var(--spacing) * 3.5);\n  }.mhw-scope .pl-9 {\n    padding-left: calc(var(--spacing) * 9);\n  }.mhw-scope .pl-10 {\n    padding-left: calc(var(--spacing) * 10);\n  }.mhw-scope .text-center {\n    text-align: center;\n  }.mhw-scope .text-left {\n    text-align: left;\n  }.mhw-scope .text-right {\n    text-align: right;\n  }.mhw-scope .text-2xl {\n    font-size: var(--text-2xl);\n    line-height: var(--tw-leading, var(--text-2xl--line-height));\n  }.mhw-scope .text-base {\n    font-size: var(--text-base);\n    line-height: var(--tw-leading, var(--text-base--line-height));\n  }.mhw-scope .text-lg {\n    font-size: var(--text-lg);\n    line-height: var(--tw-leading, var(--text-lg--line-height));\n  }.mhw-scope .text-sm {\n    font-size: var(--text-sm);\n    line-height: var(--tw-leading, var(--text-sm--line-height));\n  }.mhw-scope .text-xl {\n    font-size: var(--text-xl);\n    line-height: var(--tw-leading, var(--text-xl--line-height));\n  }.mhw-scope .text-xs {\n    font-size: var(--text-xs);\n    line-height: var(--tw-leading, var(--text-xs--line-height));\n  }.mhw-scope .text-\\[10px\\] {\n    font-size: 10px;\n  }.mhw-scope .text-\\[11px\\] {\n    font-size: 11px;\n  }.mhw-scope .text-\\[13px\\] {\n    font-size: 13px;\n  }.mhw-scope .text-\\[15px\\] {\n    font-size: 15px;\n  }.mhw-scope .text-\\[17px\\] {\n    font-size: 17px;\n  }.mhw-scope .text-\\[22px\\] {\n    font-size: 22px;\n  }.mhw-scope .leading-none {\n    --tw-leading: 1;\n    line-height: 1;\n  }.mhw-scope .leading-relaxed {\n    --tw-leading: var(--leading-relaxed);\n    line-height: var(--leading-relaxed);\n  }.mhw-scope .leading-snug {\n    --tw-leading: var(--leading-snug);\n    line-height: var(--leading-snug);\n  }.mhw-scope .leading-tight {\n    --tw-leading: var(--leading-tight);\n    line-height: var(--leading-tight);\n  }.mhw-scope .font-black {\n    --tw-font-weight: var(--font-weight-black);\n    font-weight: var(--font-weight-black);\n  }.mhw-scope .font-bold {\n    --tw-font-weight: var(--font-weight-bold);\n    font-weight: var(--font-weight-bold);\n  }.mhw-scope .font-medium {\n    --tw-font-weight: var(--font-weight-medium);\n    font-weight: var(--font-weight-medium);\n  }.mhw-scope .font-normal {\n    --tw-font-weight: var(--font-weight-normal);\n    font-weight: var(--font-weight-normal);\n  }.mhw-scope .font-semibold {\n    --tw-font-weight: var(--font-weight-semibold);\n    font-weight: var(--font-weight-semibold);\n  }.mhw-scope .break-words {\n    overflow-wrap: break-word;\n  }.mhw-scope .whitespace-nowrap {\n    white-space: nowrap;\n  }.mhw-scope .text-\\[var\\(--appreciation-soft-text\\)\\] {\n    color: var(--appreciation-soft-text);\n  }.mhw-scope .text-\\[var\\(--bg\\)\\] {\n    color: var(--bg);\n  }.mhw-scope .text-\\[var\\(--dim\\)\\] {\n    color: var(--dim);\n  }.mhw-scope .text-\\[var\\(--marvel\\)\\] {\n    color: var(--marvel);\n  }.mhw-scope .text-\\[var\\(--marvel-soft-text\\)\\] {\n    color: var(--marvel-soft-text);\n  }.mhw-scope .text-\\[var\\(--on-accent\\)\\] {\n    color: var(--on-accent);\n  }.mhw-scope .text-\\[var\\(--text\\)\\] {\n    color: var(--text);\n  }.mhw-scope .text-white {\n    color: var(--color-white);\n  }.mhw-scope .text-white\\/50 {\n    color: color-mix(in srgb, #fff 50%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 50%, transparent);\n    }\n  }.mhw-scope .text-white\\/70 {\n    color: color-mix(in srgb, #fff 70%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 70%, transparent);\n    }\n  }.mhw-scope .text-white\\/85 {\n    color: color-mix(in srgb, #fff 85%, transparent);@supports (color: color-mix(in lab, red, red)) {\n      color: color-mix(in oklab, var(--color-white) 85%, transparent);\n    }\n  }.mhw-scope .tabular-nums {\n    --tw-numeric-spacing: tabular-nums;\n    font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );\n  }.mhw-scope .line-through {\n    text-decoration-line: line-through;\n  }.mhw-scope .underline {\n    text-decoration-line: underline;\n  }.mhw-scope .underline-offset-2 {\n    text-underline-offset: 2px;\n  }.mhw-scope .opacity-40 {\n    opacity: 40%;\n  }.mhw-scope .shadow-\\[2px_2px_0_0_var\\(--shadow\\)\\] {\n    --tw-shadow: 2px 2px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .shadow-\\[3px_3px_0_0_var\\(--shadow\\)\\] {\n    --tw-shadow: 3px 3px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .shadow-lg {\n    --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .outline {\n    outline-style: var(--tw-outline-style);\n    outline-width: 1px;\n  }.mhw-scope .saturate-\\[0\\.55\\] {\n    --tw-saturate: saturate(0.55);\n    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );\n  }.mhw-scope .filter {\n    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );\n  }.mhw-scope .transition-colors {\n    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .transition-opacity {\n    transition-property: opacity;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .transition-transform {\n    transition-property: transform, translate, scale, rotate;\n    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));\n    transition-duration: var(--tw-duration, var(--default-transition-duration));\n  }.mhw-scope .outline-none {\n    --tw-outline-style: none;\n    outline-style: none;\n  }.mhw-scope .\\[overflow-anchor\\:none\\] {\n    overflow-anchor: none;\n  }.mhw-scope .file\\:mr-3::file-selector-button {\n    margin-right: calc(var(--spacing) * 3);\n  }.mhw-scope .file\\:min-h-11::file-selector-button {\n    min-height: calc(var(--spacing) * 11);\n  }.mhw-scope .file\\:rounded-lg::file-selector-button {\n    border-radius: var(--radius-lg);\n  }.mhw-scope .file\\:border::file-selector-button {\n    border-style: var(--tw-border-style);\n    border-width: 1px;\n  }.mhw-scope .file\\:border-\\[var\\(--line\\)\\]::file-selector-button {\n    border-color: var(--line);\n  }.mhw-scope .file\\:bg-\\[var\\(--chip\\)\\]::file-selector-button {\n    background-color: var(--chip);\n  }.mhw-scope .file\\:px-3::file-selector-button {\n    padding-inline: calc(var(--spacing) * 3);\n  }.mhw-scope .file\\:text-xs::file-selector-button {\n    font-size: var(--text-xs);\n    line-height: var(--tw-leading, var(--text-xs--line-height));\n  }.mhw-scope .file\\:font-bold::file-selector-button {\n    --tw-font-weight: var(--font-weight-bold);\n    font-weight: var(--font-weight-bold);\n  }.mhw-scope .first\\:mt-2:first-child {\n    margin-top: calc(var(--spacing) * 2);\n  }.mhw-scope .last\\:border-b-0:last-child {\n    border-bottom-style: var(--tw-border-style);\n    border-bottom-width: 0px;\n  }@media (hover: hover) {.mhw-scope .hover\\:border-\\[var\\(--text\\)\\]:hover {\n      border-color: var(--text);\n    }.mhw-scope .hover\\:text-\\[var\\(--text\\)\\]:hover {\n      color: var(--text);\n    }\n  }.mhw-scope .focus-visible\\:border-\\[var\\(--text\\)\\]:focus-visible {\n    border-color: var(--text);\n  }.mhw-scope .active\\:translate-x-0\\.5:active {\n    --tw-translate-x: calc(var(--spacing) * 0.5);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .active\\:translate-y-0\\.5:active {\n    --tw-translate-y: calc(var(--spacing) * 0.5);\n    translate: var(--tw-translate-x) var(--tw-translate-y);\n  }.mhw-scope .active\\:bg-\\[var\\(--bg\\)\\]:active {\n    background-color: var(--bg);\n  }.mhw-scope .active\\:shadow-\\[1px_1px_0_0_var\\(--shadow\\)\\]:active {\n    --tw-shadow: 1px 1px 0 0 var(--tw-shadow-color, var(--shadow));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }.mhw-scope .disabled\\:opacity-40:disabled {\n    opacity: 40%;\n  }.mhw-scope .disabled\\:opacity-50:disabled {\n    opacity: 50%;\n  }.mhw-scope .disabled\\:opacity-60:disabled {\n    opacity: 60%;\n  }@media (prefers-reduced-motion: no-preference) {.mhw-scope .motion-safe\\:animate-pulse {\n      animation: var(--animate-pulse);\n    }.mhw-scope .motion-safe\\:animate-spin {\n      animation: var(--animate-spin);\n    }\n  }@media (width >= 40rem) {.mhw-scope .sm\\:col-span-2 {\n      grid-column: span 2 / span 2;\n    }.mhw-scope .sm\\:h-5 {\n      height: calc(var(--spacing) * 5);\n    }.mhw-scope .sm\\:w-\\[52\\%\\] {\n      width: 52%;\n    }.mhw-scope .sm\\:max-w-md {\n      max-width: var(--container-md);\n    }.mhw-scope .sm\\:min-w-5 {\n      min-width: calc(var(--spacing) * 5);\n    }.mhw-scope .sm\\:grid-cols-2 {\n      grid-template-columns: repeat(2, minmax(0, 1fr));\n    }.mhw-scope .sm\\:grid-cols-3 {\n      grid-template-columns: repeat(3, minmax(0, 1fr));\n    }.mhw-scope .sm\\:items-center {\n      align-items: center;\n    }.mhw-scope .sm\\:gap-1\\.5 {\n      gap: calc(var(--spacing) * 1.5);\n    }.mhw-scope .sm\\:gap-4 {\n      gap: calc(var(--spacing) * 4);\n    }.mhw-scope .sm\\:rounded-2xl {\n      border-radius: var(--radius-2xl);\n    }.mhw-scope .sm\\:p-6 {\n      padding: calc(var(--spacing) * 6);\n    }.mhw-scope .sm\\:px-1 {\n      padding-inline: var(--spacing);\n    }.mhw-scope .sm\\:px-3 {\n      padding-inline: calc(var(--spacing) * 3);\n    }.mhw-scope .sm\\:px-6 {\n      padding-inline: calc(var(--spacing) * 6);\n    }.mhw-scope .sm\\:text-xs {\n      font-size: var(--text-xs);\n      line-height: var(--tw-leading, var(--text-xs--line-height));\n    }.mhw-scope .sm\\:text-\\[13px\\] {\n      font-size: 13px;\n    }\n  }@media (width >= 64rem) {.mhw-scope .lg\\:px-8 {\n      padding-inline: calc(var(--spacing) * 8);\n    }\n  }@container (width >= 36rem) {.mhw-scope .\\@xl\\:grid-cols-2 {\n      grid-template-columns: repeat(2, minmax(0, 1fr));\n    }.mhw-scope .\\@xl\\:grid-cols-3 {\n      grid-template-columns: repeat(3, minmax(0, 1fr));\n    }.mhw-scope .\\@xl\\:grid-cols-4 {\n      grid-template-columns: repeat(4, minmax(0, 1fr));\n    }\n  }@container (width >= 56rem) {.mhw-scope .\\@4xl\\:grid-cols-4 {\n      grid-template-columns: repeat(4, minmax(0, 1fr));\n    }\n  }.mhw-scope .\\[\\&\\:\\:-webkit-details-marker\\]\\:hidden::-webkit-details-marker {\n    display: none;\n  }.mhw-scope .\\[\\&\\:\\:-webkit-search-cancel-button\\]\\:hidden::-webkit-search-cancel-button {\n    display: none;\n  }\n}.mhw-scope {\n  color-scheme: light dark;\n  --bg: #eef0f4;\n  --surface: #ffffff;\n  --text: #171922;\n  --dim: #5d6373;\n  --line: #d8dce6;\n  --ink: #171922;\n  --shadow: #171922;\n  --border: #d8dce6;\n  --control-border: #8a90a3;\n  --overlay: rgba(23, 25, 34, 0.45);\n  --accent: #171922;\n  --on-accent: #ffffff;\n  --radius: 12px;\n  --dc: #1f6fd6;\n  --marvel: #d7263d;\n  --dc-badge: #1f6fd6;\n  --marvel-badge: #d7263d;\n  --dc-soft: #e2edfb;\n  --dc-soft-text: #185aa9;\n  --marvel-soft: #fbe7ea;\n  --marvel-soft-text: #b81f33;\n  --pref-character: #0f766e;\n  --pref-artist: #7c3aed;\n  --pref-character-badge: #0f766e;\n  --pref-artist-badge: #7c3aed;\n  --pref-series: #be185d;\n  --pref-series-badge: #be185d;\n  --preorder: #b45309;\n  --preorder-badge: #b45309;\n  --preorder-soft: #fef3c7;\n  --preorder-soft-text: #92400e;\n  --appreciation: #166534;\n  --appreciation-badge: #166534;\n  --appreciation-soft: #dcfce7;\n  --appreciation-soft-text: #166534;\n  --foc-critical-badge: #b91c1c;\n  --foc-critical-soft: #fee2e2;\n  --foc-critical-soft-text: #991b1b;\n  --foc-warn-badge: #c2410c;\n  --foc-warn-soft: #ffedd5;\n  --foc-warn-soft-text: #9a3412;\n  --dot: rgba(23, 25, 34, 0.13);\n  --chip: #ffffff;\n  --space-surface: var(--surface);\n  --space-surface-alt: var(--surface);\n  --space-muted: var(--dim);\n  --space-border: var(--border);\n  --space-accent: var(--accent);\n}body[data-ds-dark-theme] .mhw-scope {\n    --bg: #12131a;\n    --surface: #1c1e28;\n    --text: #f2f0e9;\n    --dim: #9aa0b4;\n    --line: #2c2f3d;\n    --ink: #4a4f66;\n    --shadow: rgba(0, 0, 0, 0.55);\n    --border: #2c2f3d;\n    --control-border: #6f7890;\n    --overlay: rgba(0, 0, 0, 0.62);\n    --accent: #f2f0e9;\n    --on-accent: #12131a;\n    --dc: #4d9bff;\n    --marvel: #ff4d5e;\n    --dc-badge: #1f6fd6;\n    --marvel-badge: #d7263d;\n    --dc-soft: #1a2a42;\n    --dc-soft-text: #4d9bff;\n    --marvel-soft: #3a1d24;\n    --marvel-soft-text: #ff4d5e;\n    --pref-character: #2dd4bf;\n    --pref-artist: #a78bfa;\n    --pref-character-badge: #0f766e;\n    --pref-artist-badge: #7c3aed;\n    --pref-series: #f472b6;\n    --pref-series-badge: #be185d;\n    --preorder: #fbbf24;\n    --preorder-badge: #b45309;\n    --preorder-soft: #3a2c10;\n    --preorder-soft-text: #fcd34d;\n    --appreciation: #4ade80;\n    --appreciation-badge: #166534;\n    --appreciation-soft: #14301d;\n    --appreciation-soft-text: #86efac;\n    --foc-critical-badge: #b91c1c;\n    --foc-critical-soft: #3b1518;\n    --foc-critical-soft-text: #fca5a5;\n    --foc-warn-badge: #c2410c;\n    --foc-warn-soft: #3a2110;\n    --foc-warn-soft-text: #fdba74;\n    --dot: rgba(242, 240, 233, 0.11);\n    --chip: #232633;\n  }\n.mhw-scope .halftone {\n  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.3px);\n  background-size: 14px 14px;\n}.mhw-scope .font-display {\n  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;\n  font-weight: 800;\n  letter-spacing: 0.01em;\n}.mhw-scope {\n  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;\n}.mhw-scope .no-scrollbar {\n  scrollbar-width: none;\n}.mhw-scope .no-scrollbar::-webkit-scrollbar {\n  display: none;\n}.mhw-scope .h-scroll {\n  overflow-x: auto;\n  touch-action: pan-x pan-y;\n  overscroll-behavior-x: contain;\n  -webkit-overflow-scrolling: touch;\n  scrollbar-width: none;\n}.mhw-scope .h-scroll::-webkit-scrollbar {\n  display: none;\n}.mhw-scope .h-scroll > *, .mhw-scope .h-scroll button, .mhw-scope .h-scroll a {\n  touch-action: pan-x pan-y;\n}.mhw-scope .h-scroll img {\n  -webkit-user-drag: none;\n  user-select: none;\n}@media (hover: hover) and (pointer: fine) {.mhw-scope .h-scroll, .mhw-scope .h-scroll * {\n    cursor: grab;\n  }.mhw-scope .h-scroll.is-dragging, .mhw-scope .h-scroll.is-dragging * {\n    cursor: grabbing !important;\n  }\n}.mhw-scope .h-scroll.is-dragging {\n  user-select: none;\n}.mhw-scope .h-scroll.is-dragging, .mhw-scope .h-scroll.snap-off {\n  scroll-snap-type: none;\n}@layer base {.mhw-scope button, .mhw-scope [role="button"], .mhw-scope select, .mhw-scope summary, .mhw-scope input:not([type="checkbox"], [type="radio"]) {\n    min-height: 2.75rem;\n  }.mhw-scope :focus-visible {\n    outline: 2px solid var(--dc);\n    outline-offset: 2px;\n  }\n}@media (prefers-reduced-motion: reduce) {.mhw-scope *, .mhw-scope *::before, .mhw-scope *::after {\n    transition-duration: 0.01ms !important;\n    scroll-behavior: auto !important;\n  }\n}.mhw-scope .cv-auto {\n  content-visibility: auto;\n  contain-intrinsic-size: auto 132px;\n}.mhw-scope .hatch-space-root {\n  min-height: 100dvh;\n}@property --tw-translate-x {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-translate-y {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-translate-z {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-scroll-snap-strictness {\n  syntax: "*";\n  inherits: false;\n  initial-value: proximity;\n}@property --tw-divide-x-reverse {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-border-style {\n  syntax: "*";\n  inherits: false;\n  initial-value: solid;\n}@property --tw-divide-y-reverse {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0;\n}@property --tw-leading {\n  syntax: "*";\n  inherits: false;\n}@property --tw-font-weight {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ordinal {\n  syntax: "*";\n  inherits: false;\n}@property --tw-slashed-zero {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-figure {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-spacing {\n  syntax: "*";\n  inherits: false;\n}@property --tw-numeric-fraction {\n  syntax: "*";\n  inherits: false;\n}@property --tw-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-inset-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-inset-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-inset-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-ring-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ring-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-inset-ring-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-inset-ring-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-ring-inset {\n  syntax: "*";\n  inherits: false;\n}@property --tw-ring-offset-width {\n  syntax: "<length>";\n  inherits: false;\n  initial-value: 0px;\n}@property --tw-ring-offset-color {\n  syntax: "*";\n  inherits: false;\n  initial-value: #fff;\n}@property --tw-ring-offset-shadow {\n  syntax: "*";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}@property --tw-outline-style {\n  syntax: "*";\n  inherits: false;\n  initial-value: solid;\n}@property --tw-blur {\n  syntax: "*";\n  inherits: false;\n}@property --tw-brightness {\n  syntax: "*";\n  inherits: false;\n}@property --tw-contrast {\n  syntax: "*";\n  inherits: false;\n}@property --tw-grayscale {\n  syntax: "*";\n  inherits: false;\n}@property --tw-hue-rotate {\n  syntax: "*";\n  inherits: false;\n}@property --tw-invert {\n  syntax: "*";\n  inherits: false;\n}@property --tw-opacity {\n  syntax: "*";\n  inherits: false;\n}@property --tw-saturate {\n  syntax: "*";\n  inherits: false;\n}@property --tw-sepia {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow-color {\n  syntax: "*";\n  inherits: false;\n}@property --tw-drop-shadow-alpha {\n  syntax: "<percentage>";\n  inherits: false;\n  initial-value: 100%;\n}@property --tw-drop-shadow-size {\n  syntax: "*";\n  inherits: false;\n}@keyframes spin {to {\n    transform: rotate(360deg);\n  }\n}@keyframes pulse {50% {\n    opacity: 0.5;\n  }\n}@layer properties {@supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {.mhw-scope *, .mhw-scope ::before, .mhw-scope ::after, .mhw-scope ::backdrop {\n      --tw-translate-x: 0;\n      --tw-translate-y: 0;\n      --tw-translate-z: 0;\n      --tw-scroll-snap-strictness: proximity;\n      --tw-divide-x-reverse: 0;\n      --tw-border-style: solid;\n      --tw-divide-y-reverse: 0;\n      --tw-leading: initial;\n      --tw-font-weight: initial;\n      --tw-ordinal: initial;\n      --tw-slashed-zero: initial;\n      --tw-numeric-figure: initial;\n      --tw-numeric-spacing: initial;\n      --tw-numeric-fraction: initial;\n      --tw-shadow: 0 0 #0000;\n      --tw-shadow-color: initial;\n      --tw-shadow-alpha: 100%;\n      --tw-inset-shadow: 0 0 #0000;\n      --tw-inset-shadow-color: initial;\n      --tw-inset-shadow-alpha: 100%;\n      --tw-ring-color: initial;\n      --tw-ring-shadow: 0 0 #0000;\n      --tw-inset-ring-color: initial;\n      --tw-inset-ring-shadow: 0 0 #0000;\n      --tw-ring-inset: initial;\n      --tw-ring-offset-width: 0px;\n      --tw-ring-offset-color: #fff;\n      --tw-ring-offset-shadow: 0 0 #0000;\n      --tw-outline-style: solid;\n      --tw-blur: initial;\n      --tw-brightness: initial;\n      --tw-contrast: initial;\n      --tw-grayscale: initial;\n      --tw-hue-rotate: initial;\n      --tw-invert: initial;\n      --tw-opacity: initial;\n      --tw-saturate: initial;\n      --tw-sepia: initial;\n      --tw-drop-shadow: initial;\n      --tw-drop-shadow-color: initial;\n      --tw-drop-shadow-alpha: 100%;\n      --tw-drop-shadow-size: initial;\n    }\n  }\n}\n';
 
 // client/src/plugin.tsx
-var import_jsx_runtime6 = require("react/jsx-runtime");
-var PANEL = "man-hua-wall";
+var import_jsx_runtime7 = require("react/jsx-runtime");
+var PANEL2 = "man-hua-wall";
 var LABEL = { zh: "\u6F2B\u753B\u63A8\u8350\u5899", en: "Comic wall" };
 var zh = typeof navigator !== "undefined" && String(navigator.language || "").toLowerCase().startsWith("zh");
 var queryClient = new QueryClient();
@@ -10148,8 +11988,8 @@ body[data-ds-dark-theme] .mhw-scope { color-scheme: dark; }
 .mhw-scope ::selection { background: var(--ink); color: var(--on-accent); }
 `;
 function ManHuaWall() {
-  const rootRef = (0, import_react4.useRef)(null);
-  (0, import_react4.useEffect)(() => {
+  const rootRef = (0, import_react5.useRef)(null);
+  (0, import_react5.useEffect)(() => {
     const el = rootRef.current;
     if (!el) return;
     let frame = 0;
@@ -10177,29 +12017,29 @@ function ManHuaWall() {
       window.removeEventListener("resize", schedule);
     };
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { ref: rootRef, className: "mhw-scope hatch-space-root", "data-mhw-root": "", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("style", { children: theme_scoped_default + HOST_CSS }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(QueryClientProvider, { client: queryClient, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(App, {}) })
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { ref: rootRef, className: "mhw-scope hatch-space-root", "data-mhw-root": "", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("style", { children: theme_scoped_default + HOST_CSS }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(QueryClientProvider, { client: queryClient, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(App, {}) })
   ] });
 }
 function WallIcon() {
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", style: { display: "block" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("rect", { x: "4", y: "3", width: "16", height: "18", rx: "2.4", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "M8 3v18", stroke: "currentColor", strokeWidth: "1.3", opacity: "0.55" }),
-    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("path", { d: "m13.1 6.9 1.25 2.7 2.95.35-2.2 1.95.6 2.9-2.6-1.5-2.6 1.5.6-2.9-2.2-1.95 2.95-.35z", fill: "currentColor", opacity: "0.9" })
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("svg", { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", style: { display: "block" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("rect", { x: "4", y: "3", width: "16", height: "18", rx: "2.4", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("path", { d: "M8 3v18", stroke: "currentColor", strokeWidth: "1.3", opacity: "0.55" }),
+    /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("path", { d: "m13.1 6.9 1.25 2.7 2.95.35-2.2 1.95.6 2.9-2.6-1.5-2.6 1.5.6-2.9-2.2-1.95 2.95-.35z", fill: "currentColor", opacity: "0.9" })
   ] });
 }
 function apply(ctx) {
   ctx.slots.inject(
     "sidebar.panellist",
     () => ctx.slots.register(
-      { name: "sidebar.panellist", id: PANEL, order: 8, label: () => LABEL[zh ? "zh" : "en"] },
+      { name: "sidebar.panellist", id: PANEL2, order: 8, label: () => LABEL[zh ? "zh" : "en"] },
       WallIcon
     )
   );
   ctx.slots.inject(
     "main",
-    () => ctx.slots.register({ name: "main", key: PANEL }, ManHuaWall)
+    () => ctx.slots.register({ name: "main", key: PANEL2 }, ManHuaWall)
   );
 }
 var inject = ["slots"];

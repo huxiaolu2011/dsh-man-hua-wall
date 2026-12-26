@@ -4,6 +4,7 @@
 // 用法：node scripts/reminders.mjs [--today YYYY-MM-DD] [--json]
 import { createRuntime } from "../dist/runtime.mjs";
 import { daysBetween, focDeadline, isPreorderClosed } from "../client/src/release-window.ts";
+import { packageRoot, resolveDataDir } from "./_runtime-paths.mjs";
 
 const argv = process.argv.slice(2);
 const argToday = argv.indexOf("--today");
@@ -21,8 +22,8 @@ const today = argToday >= 0 ? argv[argToday + 1] : shanghaiToday();
 if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw new Error("bad or missing date");
 
 const rt = await createRuntime({
-  packageRoot: process.cwd(),
-  dataDir: process.env.MANHUA_WALL_DATA_DIR || "C:/Users/ASUS/.dsh/man-hua-wall",
+  packageRoot,
+  dataDir: resolveDataDir(),
   log: () => {},
   warn: () => {},
 });

@@ -3,11 +3,12 @@
 // 用法：node scripts/data-quality.mjs [--json]
 // 检查：推荐预览/封面、新刊主封面/变体封面缺口、高价期刊封面与来源是否只剩首页。
 import { createRuntime } from "../dist/runtime.mjs";
+import { packageRoot, resolveDataDir } from "./_runtime-paths.mjs";
 
 const asJson = process.argv.includes("--json");
 const rt = await createRuntime({
-  packageRoot: process.cwd(),
-  dataDir: process.env.MANHUA_WALL_DATA_DIR || "C:/Users/ASUS/.dsh/man-hua-wall",
+  packageRoot,
+  dataDir: resolveDataDir(),
   log: () => {},
   warn: () => {},
 });

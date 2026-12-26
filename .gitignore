@@ -13,7 +13,10 @@ coverage/
 
 # Local-only content: private notes, screenshots, personal seed data,
 # image assets and intermediate build output stay on this machine.
-docs/
+docs/*
+!docs/daily-recommendation-runbook.md
+!docs/daily-calendar-research-runbook.md
+!docs/weekly-report-runbook.md
 data/
 prompts/
 client/src/assets/

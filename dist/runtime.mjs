@@ -5529,6 +5529,8 @@ var recommendations = sqliteTable("recommendations", {
   characters: text("characters", { mode: "json" }).$type().notNull().default([]),
   artStyle: text("art_style"),
   artist: text("artist"),
+  // 亮点标签：故事好 / 画得好 / 点子新（可多选）。
+  highlightTags: text("highlight_tags", { mode: "json" }).$type().notNull().default([]),
   previewItems: text("preview_items", { mode: "json" }).$type().notNull().default([]),
   // 讨论度 (buzz): 0-100 score for discussion in the past 14 days only
   // (item count tiers 50 + interaction 30 + event driver 20). Null when
@@ -5636,12 +5638,20 @@ var releases = sqliteTable("releases", {
   // 那个周日，页面/统计/欠评范围都按这个实际截止日换算，已截止的
   // 不进本周/本月统计。实际截止已过不删书，发售日已过才删。
   focDate: text("foc_date"),
+  // 手动/补数可录的目录元数据：LOCG 编号、版次（如 First Printing）、
+  // 封面状态（covered 已公布有图 / pending 待补 / unpublished 未公布）。
+  locgId: text("locg_id"),
+  edition: text("edition"),
+  coverStatus: text("cover_status"),
   // 讨论度 (buzz)，口径与推荐墙一致：只看近 14 天论坛/社媒讨论，
   // 数量 50 + 互动 30 + 事件 20。由每日补数任务给未来两周发售 /
   // FOC 未到的新刊查并经 add_release 写入；未查留 null 不显示。
   buzzScore: integer("buzz_score"),
   buzzBasis: text("buzz_basis"),
   buzzCheckedAt: text("buzz_checked_at"),
+  // 讨论度口径版本：v3 = 只看市场、不考虑用户偏好。null 或 <3 是旧口径，
+  // 列表隐藏旧分，窗口任务按“旧口径待重查”重新查证覆盖。
+  buzzCriteriaVersion: integer("buzz_criteria_version"),
   // 升值空间预测：0-100 潜力分 + 一句话依据，等级（低/中/高/很高）由
   // 分数派生。多维度评估（appreciation_dimensions，五维各 0-20）写入
   // 时总分由服务端按五维之和落 appreciation_score，保证拆解与总分
@@ -5653,6 +5663,9 @@ var releases = sqliteTable("releases", {
   appreciationScore: integer("appreciation_score"),
   appreciationBasis: text("appreciation_basis"),
   appreciationCheckedAt: text("appreciation_checked_at"),
+  // 整本升值口径版本：与讨论度共用 SCORE_CRITERIA_VERSION。旧口径分不展示、
+  // 进快速评估重评队列；单张变体的版本仍存在 variants[].appreciation。
+  appreciationCriteriaVersion: integer("appreciation_criteria_version"),
   appreciationDimensions: text("appreciation_dimensions", { mode: "json" }).$type(),
   kind: text("kind", { enum: ["\u5355\u520A", "\u5408\u8BA2\u672C", "\u7279\u522B\u7BC7"] }).notNull().default("\u5355\u520A"),
   priceCents: integer("price_cents"),
@@ -5720,6 +5733,48 @@ var purchaseRecords = sqliteTable("purchase_records", {
   }).notNull().default("ordered"),
   rating: integer("rating"),
   note: text("note"),
+  gradingCompany: text("grading_company", {
+    enum: ["CGC", "CBCS", "PGX"]
+  }),
+  grade: real("grade"),
+  certNumber: text("cert_number"),
+  signedBy: text("signed_by"),
+  signatureAuth: text("signature_auth", {
+    enum: ["SS", "COA", "\u672A\u8BA4\u8BC1"]
+  }),
+  conditionGrade: text("condition_grade", {
+    enum: [
+      "NM",
+      "NM-",
+      "VF/NM",
+      "VF",
+      "VF-",
+      "FN/VF",
+      "FN",
+      "FN-",
+      "VG",
+      "GD",
+      "FR",
+      "PR"
+    ]
+  }),
+  storageLocation: text("storage_location"),
+  // 收藏进阶：待付金额（按 purchase currency 的 cents）、预计到货日、
+  // 出售状态与成交价（另记成交币种）、卖家备注。
+  unpaidPriceCents: integer("unpaid_price_cents"),
+  expectedArrivalDate: text("expected_arrival_date"),
+  saleStatus: text("sale_status", {
+    enum: ["holding", "for_sale", "sold"]
+  }).notNull().default("holding"),
+  soldPriceCents: integer("sold_price_cents"),
+  soldCurrency: text("sold_currency", {
+    enum: ["USD", "CNY", "HKD", "JPY", "EUR"]
+  }).notNull().default("USD"),
+  seller: text("seller"),
+  quantity: integer("quantity").notNull().default(1),
+  currency: text("currency", {
+    enum: ["USD", "CNY", "HKD", "JPY", "EUR"]
+  }).notNull().default("USD"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => /* @__PURE__ */ new Date())
 });
 var calendarRefreshState = sqliteTable("calendar_refresh_state", {
@@ -25524,6 +25579,23 @@ function defineAction(def) {
 var publisherInput = external_exports.enum(["DC", "Marvel", "dc", "marvel", "\u6F2B\u5A01"]).transform(
   (value) => value === "DC" || value === "dc" ? "DC" : "Marvel"
 );
+var purchaseGradingCompanyInput = external_exports.enum(["CGC", "CBCS", "PGX"]);
+var purchaseSignatureAuthInput = external_exports.enum(["SS", "COA", "\u672A\u8BA4\u8BC1"]);
+var purchaseConditionGradeInput = external_exports.enum([
+  "NM",
+  "NM-",
+  "VF/NM",
+  "VF",
+  "VF-",
+  "FN/VF",
+  "FN",
+  "FN-",
+  "VG",
+  "GD",
+  "FR",
+  "PR"
+]);
+var purchaseCurrencyInput = external_exports.enum(["USD", "CNY", "HKD", "JPY", "EUR"]);
 var characterName = external_exports.string().trim().min(1).max(50);
 var previewImageInput = external_exports.union([
   // Raw base64 or a data URL; a {"$file": path} argument also arrives
@@ -25549,6 +25621,7 @@ var recommendationShape = external_exports.object({
   characters: external_exports.array(external_exports.string()),
   art_style: external_exports.string().nullable(),
   artist: external_exports.string().nullable(),
+  highlight_tags: external_exports.array(external_exports.string()),
   preview_images: external_exports.array(
     external_exports.object({
       url: external_exports.string().nullable(),
@@ -25667,6 +25740,9 @@ var releaseShape = external_exports.object({
   series_preference: external_exports.string().nullable(),
   release_date: external_exports.string(),
   foc_date: external_exports.string().nullable(),
+  locg_id: external_exports.string().nullable(),
+  edition: external_exports.string().nullable(),
+  cover_status: external_exports.enum(["covered", "pending", "unpublished"]).nullable(),
   kind: external_exports.enum(["\u5355\u520A", "\u5408\u8BA2\u672C", "\u7279\u522B\u7BC7"]),
   price: external_exports.number().nullable(),
   creators: external_exports.string().nullable(),
@@ -25712,6 +25788,21 @@ var releaseShape = external_exports.object({
     channel: external_exports.string().nullable(),
     rating: external_exports.number().nullable(),
     note: external_exports.string().nullable(),
+    grading_company: purchaseGradingCompanyInput.nullable(),
+    grade: external_exports.number().nullable(),
+    cert_number: external_exports.string().nullable(),
+    signed_by: external_exports.string().nullable(),
+    signature_auth: purchaseSignatureAuthInput.nullable(),
+    condition_grade: purchaseConditionGradeInput.nullable(),
+    storage_location: external_exports.string().nullable(),
+    quantity: external_exports.number(),
+    currency: purchaseCurrencyInput,
+    unpaid_price: external_exports.number().nullable(),
+    expected_arrival_date: external_exports.string().nullable(),
+    sale_status: external_exports.enum(["holding", "for_sale", "sold"]),
+    sold_price: external_exports.number().nullable(),
+    sold_currency: purchaseCurrencyInput,
+    seller: external_exports.string().nullable(),
     updated_at: external_exports.string()
   }).nullable(),
   source_name: external_exports.string(),
@@ -25722,12 +25813,14 @@ var releaseShape = external_exports.object({
   buzz_label: external_exports.string().nullable(),
   buzz_basis: external_exports.string().nullable(),
   buzz_checked_at: external_exports.string().nullable(),
+  buzz_criteria_version: external_exports.number().nullable(),
   // 升值空间预测 (appreciation potential 0-100, label 低/中/高/很高
   // derived from the score); null until the daily refresh assesses it.
   appreciation_score: external_exports.number().nullable(),
   appreciation_label: external_exports.string().nullable(),
   appreciation_basis: external_exports.string().nullable(),
   appreciation_checked_at: external_exports.string().nullable(),
+  appreciation_criteria_version: external_exports.number().nullable(),
   appreciation_dimensions: appreciationDimensionsShape,
   // 快速评估队列：pending = 现在欠评（已标想预定或 FOC 未来 14 天内
   // 未截止且没评/旧口径/该重评）；in_batch = 已在本批快速评估任务里。
@@ -25792,6 +25885,9 @@ var releaseItemSchema = external_exports.object({
   price: external_exports.number().positive().max(1e5).optional(),
   creators: external_exports.string().trim().max(200).optional(),
   note: external_exports.string().trim().max(300).optional(),
+  locg_id: external_exports.string().trim().max(80).nullable().optional(),
+  edition: external_exports.string().trim().max(100).nullable().optional(),
+  cover_status: external_exports.enum(["covered", "pending", "unpublished"]).nullable().optional(),
   variants: external_exports.array(
     external_exports.object({
       name: external_exports.string().trim().min(1).max(50),
@@ -25807,6 +25903,9 @@ var releaseItemSchema = external_exports.object({
   ).max(20).optional(),
   source_name: external_exports.string().trim().min(1).max(100),
   source_url: external_exports.string().trim().url().max(1e3),
+  // 手动添加已收藏：允许已发售日期、允许无偏好归属。只给 UI 用；
+  // 普通抓取不传，旧行为不变。
+  manual: external_exports.boolean().optional(),
   buzz_score: external_exports.number().int().min(0).max(100).optional(),
   buzz_basis: external_exports.string().trim().max(300).optional(),
   buzz_checked_at: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "buzz_checked_at \u5FC5\u987B\u662F YYYY-MM-DD").optional(),
@@ -25877,6 +25976,7 @@ var Actions = {
           characters: row.characters ?? [],
           art_style: row.artStyle,
           artist: row.artist,
+          highlight_tags: row.highlightTags ?? [],
           preview_images: await Promise.all(
             (row.previewItems ?? []).map(async (item) => ({
               url: item.blobKey ? await ctx.blobs.getUrl(item.blobKey) : null,
@@ -25938,6 +26038,7 @@ var Actions = {
       characters: external_exports.array(characterName).max(12).optional(),
       art_style: external_exports.string().trim().max(50).optional(),
       artist: external_exports.string().trim().max(100).optional(),
+      highlight_tags: external_exports.array(external_exports.enum(["\u6545\u4E8B\u597D", "\u753B\u5F97\u597D", "\u70B9\u5B50\u65B0"])).max(3).optional(),
       preview_images: external_exports.array(previewImageInput).max(6).optional(),
       buzz_score: external_exports.number().int().min(0).max(100).optional(),
       buzz_basis: external_exports.string().trim().max(300).optional(),
@@ -25988,6 +26089,7 @@ var Actions = {
         characters: characters.length > 0 ? characters : void 0,
         artStyle: args.art_style ? args.art_style : void 0,
         artist: args.artist ? args.artist : void 0,
+        highlightTags: args.highlight_tags?.length ? args.highlight_tags : void 0,
         previewItems,
         buzzScore: args.buzz_score,
         buzzBasis: args.buzz_basis ? args.buzz_basis : void 0,
@@ -26389,7 +26491,7 @@ var Actions = {
     }
   }),
   add_release: defineAction({
-    description: "Adds/updates one \u65B0\u520A\u65E5\u5386 entry (upcoming release for a favourite character/artist/series). Idempotent on title+release_date (title case-insensitive). character=\u504F\u597D\u89D2\u8272\u4E2D\u6587\u540D (same names as preferences;\u884D\u751F\u520A\u4E5F\u586B\u504F\u597D\u89D2\u8272\u540D\uFF09, artist_preference=\u504F\u597D\u753B\u5E08\u540D (interior/main cover/important variant; dual attribution when both apply), series_preference=\u504F\u597D\u7CFB\u5217\u540D (any publisher; reprints/specials count, title them e.g. \u793A\u4F8B\u7CFB\u5217 #1 (3rd Printing)); at least one attribution required on a new entry, omitting keeps stored, null clears. foc_date=verified publisher FOC (usually Monday) \u2014 shop deadline is the Sunday before it, page derives it; never estimate foc_date, omit keeps stored, null clears. variants merge by name (omitting variants/a cover never clears); each {name, artist, price USD, kind \uFF08\u4E3B\u5C01\u9762/Card Stock/Foil/1:25 \u6FC0\u52B1\u7248\u2026), cover_base64 or $file \u2264480px/\u226480KB}; only verified variants, published covers must carry the image. buzz_* \uFF08\u8BA8\u8BBA\u5EA6\uFF09 only for books releasing \u226414d or shop deadline not passed: past-14-days discussion only, forums AND social (Reddit/X/Threads/news/podcasts), score=items tiered to 50 (0=0,1=15,2-3=30,4-6=40,7+=50, count only found) + interaction 0-30 + event driver 0-20; buzz_basis names found items+dates or \u300C\u8FD1\u4E24\u5468\u6CA1\u67E5\u5230\u660E\u663E\u8BA8\u8BBA\u300D. appreciation: prefer set_appreciation_batch; here appreciation_dimensions=five dims 0-20 {score,basis} topic_buzz/cover_artist/cover_art/key_issue/series_heat (total=sum, server stores it; incentive ratio/foil do NOT score), per-variant appreciation_score 0-100 (cover artist 0-40 + cover art 0-35 + topic 0-25) + basis; assess only \u60F3\u9884\u5B9A-starred or deadline \u226414d unpassed. Omitting buzz/appreciation/foc/variants/price/creators/note/kind keeps stored values (partial updates safe). Past release_date deletes the entry (deleted=true). \u60F3\u9884\u5B9A stars are stored separately and survive. For several books use add_releases (one call).",
+    description: "Adds/updates one \u65B0\u520A\u65E5\u5386 entry (upcoming release for a favourite character/artist/series). Idempotent on title+release_date (title case-insensitive). manual=true is for the user's manual \u5DF2\u6536\u85CF add: it allows a past release_date (not deleted) and allows no preference attribution; it does not change normal add_release behavior. character=\u504F\u597D\u89D2\u8272\u4E2D\u6587\u540D (same names as preferences;\u884D\u751F\u520A\u4E5F\u586B\u504F\u597D\u89D2\u8272\u540D\uFF09, artist_preference=\u504F\u597D\u753B\u5E08\u540D (interior/main cover/important variant; dual attribution when both apply), series_preference=\u504F\u597D\u7CFB\u5217\u540D (any publisher; reprints/specials count, title them e.g. \u793A\u4F8B\u7CFB\u5217 #1 (3rd Printing)); at least one attribution required on a new entry, omitting keeps stored, null clears. foc_date=verified publisher FOC (usually Monday) \u2014 shop deadline is the Sunday before it, page derives it; never estimate foc_date, omit keeps stored, null clears. variants merge by name (omitting variants/a cover never clears); each {name, artist, price USD, kind \uFF08\u4E3B\u5C01\u9762/Card Stock/Foil/1:25 \u6FC0\u52B1\u7248\u2026), cover_base64 or $file \u2264480px/\u226480KB}; only verified variants, published covers must carry the image. buzz_* \uFF08\u8BA8\u8BBA\u5EA6\uFF09 only for books releasing \u226414d or shop deadline not passed: past-14-days discussion only, forums AND social (Reddit/X/Threads/news/podcasts), score=items tiered to 50 (0=0,1=15,2-3=30,4-6=40,7+=50, count only found) + interaction 0-30 + event driver 0-20; buzz_basis names found items+dates or \u300C\u8FD1\u4E24\u5468\u6CA1\u67E5\u5230\u660E\u663E\u8BA8\u8BBA\u300D. appreciation: prefer set_appreciation_batch; here appreciation_dimensions=five dims 0-20 {score,basis} topic_buzz/cover_artist/cover_art/key_issue/series_heat (total=sum, server stores it; incentive ratio/foil do NOT score), per-variant appreciation_score 0-100 (cover artist 0-40 + cover art 0-35 + topic 0-25) + basis; assess only \u60F3\u9884\u5B9A-starred or deadline \u226414d unpassed. Omitting buzz/appreciation/foc/variants/price/creators/note/kind keeps stored values (partial updates safe). Past release_date deletes the entry (deleted=true), except manual=true. \u60F3\u9884\u5B9A stars are stored separately and survive. For several books use add_releases (one call).",
     request: releaseItemSchema,
     response: external_exports.object({
       id: external_exports.number(),
@@ -26505,6 +26607,7 @@ var Actions = {
             appreciationBasis: item.appreciation_basis,
             appreciationCheckedAt: item.appreciation_checked_at,
             appreciationDimensions: dimensions,
+            appreciationCriteriaVersion: APPRECIATION_CRITERIA_VERSION,
             variants: mergeVariants(row.variants ?? [], variantScores),
             updatedAt: /* @__PURE__ */ new Date()
           }).where(eq(releases.id, row.id))
@@ -26595,7 +26698,11 @@ var Actions = {
       );
       const items = await Promise.all(
         rows.map(async (row) => {
-          const dimensions = currentDimensions(row.appreciationDimensions);
+          const dimensions = currentDimensions(
+            row.appreciationDimensions,
+            row.appreciationCriteriaVersion
+          );
+          const buzzCurrent = isCurrentCriteria(row.buzzCriteriaVersion);
           const purchaseRecord = purchaseRecordByTitle.get(
             row.title.trim().toLowerCase()
           );
@@ -26609,6 +26716,9 @@ var Actions = {
             series_preference: row.seriesPreference,
             release_date: row.releaseDate,
             foc_date: row.focDate,
+            locg_id: row.locgId,
+            edition: row.edition,
+            cover_status: row.coverStatus,
             kind: row.kind,
             price: row.priceCents === null ? null : row.priceCents / 100,
             creators: row.creators,
@@ -26649,18 +26759,35 @@ var Actions = {
               channel: purchaseRecord.channel,
               rating: purchaseRecord.rating,
               note: purchaseRecord.note,
+              grading_company: purchaseRecord.gradingCompany,
+              grade: purchaseRecord.grade,
+              cert_number: purchaseRecord.certNumber,
+              signed_by: purchaseRecord.signedBy,
+              signature_auth: purchaseRecord.signatureAuth,
+              condition_grade: purchaseRecord.conditionGrade,
+              storage_location: purchaseRecord.storageLocation,
+              quantity: purchaseRecord.quantity,
+              currency: purchaseRecord.currency,
+              unpaid_price: purchaseRecord.unpaidPriceCents === null ? null : purchaseRecord.unpaidPriceCents / 100,
+              expected_arrival_date: purchaseRecord.expectedArrivalDate,
+              sale_status: purchaseRecord.saleStatus,
+              sold_price: purchaseRecord.soldPriceCents === null ? null : purchaseRecord.soldPriceCents / 100,
+              sold_currency: purchaseRecord.soldCurrency,
+              seller: purchaseRecord.seller,
               updated_at: purchaseRecord.updatedAt.toISOString()
             } : null,
             source_name: row.sourceName,
             source_url: row.sourceUrl,
-            buzz_score: row.buzzScore,
-            buzz_label: row.buzzScore === null ? null : buzzLabel(row.buzzScore),
-            buzz_basis: row.buzzBasis,
-            buzz_checked_at: row.buzzCheckedAt,
+            buzz_score: buzzCurrent ? row.buzzScore : null,
+            buzz_label: buzzCurrent && row.buzzScore !== null ? buzzLabel(row.buzzScore) : null,
+            buzz_basis: buzzCurrent ? row.buzzBasis : null,
+            buzz_checked_at: buzzCurrent ? row.buzzCheckedAt : null,
+            buzz_criteria_version: row.buzzCriteriaVersion,
             appreciation_score: dimensions ? row.appreciationScore : null,
             appreciation_label: dimensions && row.appreciationScore !== null ? appreciationLabel(row.appreciationScore) : null,
             appreciation_basis: dimensions ? row.appreciationBasis : null,
             appreciation_checked_at: dimensions ? row.appreciationCheckedAt : null,
+            appreciation_criteria_version: row.appreciationCriteriaVersion,
             appreciation_dimensions: dimensions ? {
               topic_buzz: dimensions.topicBuzz,
               cover_artist: dimensions.coverArtist,
@@ -26825,7 +26952,7 @@ var Actions = {
     }
   }),
   set_purchase_record: defineAction({
-    description: "Updates the purchase ledger / reading status for one release\uFF08\u5DF2\u6536\u85CF\u7684\u8D2D\u4E70\u53F0\u8D26\uFF09: stage = ordered\uFF08\u5F85\u5230\u8D27\uFF09| arrived\uFF08\u5DF2\u5230\u8D27\uFF09| reading\uFF08\u5728\u8BFB\uFF09| read\uFF08\u5DF2\u8BFB\u5B8C\uFF09, purchased_at YYYY-MM-DD, price USD, channel, rating 1\u20135, note. Omitted fields keep their value; pass null to clear an optional field. Does not change purchased marks or recommendation \u60F3\u770B/\u770B\u8FC7. Idempotent on book title.",
+    description: "Updates the purchase ledger / reading status for one release\uFF08\u5DF2\u6536\u85CF\u7684\u8D2D\u4E70\u53F0\u8D26\uFF09: stage = ordered\uFF08\u5F85\u5230\u8D27\uFF09| arrived\uFF08\u5DF2\u5230\u8D27\uFF09| reading\uFF08\u5728\u8BFB\uFF09| read\uFF08\u5DF2\u8BFB\u5B8C\uFF09, purchased_at YYYY-MM-DD, price in currency (USD/CNY/HKD/JPY/EUR, default USD), channel, rating 1\u20135\uFF08\u4E2A\u4EBA\u8BC4\u5206\uFF09, note. Optional collectible details: grading_company CGC/CBCS/PGX + grade 0.5\u201310 + cert_number\uFF08\u8BC4\u7EA7\u4E09\u9879\u8981\u4E48\u5168\u586B\u3001\u8981\u4E48\u5168\u7A7A\uFF09, signed_by + signature_auth SS/COA/\u672A\u8BA4\u8BC1\uFF08\u7B7E\u540D\u4E24\u9879\u8981\u4E48\u5168\u586B\u3001\u8981\u4E48\u5168\u7A7A\uFF09, condition_grade NM\u2026PR, storage_location, quantity \u22651\uFF08default 1\uFF09. Omitted fields keep their value; pass null to clear an optional field. Does not change purchased marks or recommendation \u60F3\u770B/\u770B\u8FC7. Idempotent on book title.",
     request: external_exports.object({
       title: external_exports.string().trim().min(1).max(300),
       release_date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "release_date \u5FC5\u987B\u662F YYYY-MM-DD"),
@@ -26834,7 +26961,22 @@ var Actions = {
       channel: external_exports.string().trim().max(100).nullable().optional(),
       stage: external_exports.enum(["ordered", "arrived", "reading", "read"]).optional(),
       rating: external_exports.number().int().min(1).max(5).nullable().optional(),
-      note: external_exports.string().trim().max(500).nullable().optional()
+      note: external_exports.string().trim().max(500).nullable().optional(),
+      currency: purchaseCurrencyInput.optional(),
+      grading_company: purchaseGradingCompanyInput.nullable().optional(),
+      grade: external_exports.number().min(0.5).max(10).nullable().optional(),
+      cert_number: external_exports.string().trim().max(60).nullable().optional(),
+      signed_by: external_exports.string().trim().max(200).nullable().optional(),
+      signature_auth: purchaseSignatureAuthInput.nullable().optional(),
+      condition_grade: purchaseConditionGradeInput.nullable().optional(),
+      storage_location: external_exports.string().trim().max(100).nullable().optional(),
+      quantity: external_exports.number().int().min(1).max(999).nullable().optional(),
+      unpaid_price: external_exports.number().min(0).max(1e5).nullable().optional(),
+      expected_arrival_date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected_arrival_date \u5FC5\u987B\u662F YYYY-MM-DD").nullable().optional(),
+      sale_status: external_exports.enum(["holding", "for_sale", "sold"]).optional(),
+      sold_price: external_exports.number().min(0).max(1e5).nullable().optional(),
+      sold_currency: purchaseCurrencyInput.optional(),
+      seller: external_exports.string().trim().max(100).nullable().optional()
     }),
     response: external_exports.object({
       ok: external_exports.boolean(),
@@ -26856,6 +26998,27 @@ var Actions = {
       const stage = args.stage ?? current?.stage ?? "ordered";
       const rating = args.rating !== void 0 ? args.rating : current?.rating ?? null;
       const note = args.note !== void 0 ? args.note : current?.note ?? null;
+      const gradingCompany = args.grading_company !== void 0 ? args.grading_company : current?.gradingCompany ?? null;
+      const grade = args.grade !== void 0 ? args.grade : current?.grade ?? null;
+      const certNumber = args.cert_number !== void 0 ? args.cert_number : current?.certNumber ?? null;
+      const signedBy = args.signed_by !== void 0 ? args.signed_by : current?.signedBy ?? null;
+      const signatureAuth = args.signature_auth !== void 0 ? args.signature_auth : current?.signatureAuth ?? null;
+      const conditionGrade = args.condition_grade !== void 0 ? args.condition_grade : current?.conditionGrade ?? null;
+      const storageLocation = args.storage_location !== void 0 ? args.storage_location : current?.storageLocation ?? null;
+      const quantity = args.quantity !== void 0 ? args.quantity ?? 1 : current?.quantity ?? 1;
+      const currency = args.currency ?? current?.currency ?? "USD";
+      const unpaidPriceCents = args.unpaid_price !== void 0 ? args.unpaid_price === null ? null : Math.round(args.unpaid_price * 100) : current?.unpaidPriceCents ?? null;
+      const expectedArrivalDate = args.expected_arrival_date !== void 0 ? args.expected_arrival_date : current?.expectedArrivalDate ?? null;
+      const saleStatus = args.sale_status ?? current?.saleStatus ?? "holding";
+      const soldPriceCents = args.sold_price !== void 0 ? args.sold_price === null ? null : Math.round(args.sold_price * 100) : current?.soldPriceCents ?? null;
+      const soldCurrency = args.sold_currency ?? current?.soldCurrency ?? "USD";
+      const seller = args.seller !== void 0 ? args.seller : current?.seller ?? null;
+      if ((gradingCompany !== null || grade !== null || certNumber !== null) && (gradingCompany === null || grade === null || certNumber === null)) {
+        throw new Error("\u8BC4\u7EA7\u8981\u540C\u65F6\u586B\u5199\u673A\u6784\u3001\u5206\u6570\u548C\u8BC1\u4E66\u53F7\uFF0C\u4E09\u9879\u90FD\u7559\u7A7A\u8868\u793A\u672A\u8BC4\u7EA7\u3002");
+      }
+      if ((signedBy !== null || signatureAuth !== null) && (signedBy === null || signatureAuth === null)) {
+        throw new Error("\u7B7E\u540D\u8981\u540C\u65F6\u586B\u5199\u7B7E\u540D\u4EBA\u548C\u8BA4\u8BC1\u65B9\u5F0F\uFF0C\u4E24\u9879\u90FD\u7559\u7A7A\u8868\u793A\u65E0\u7B7E\u540D\u3002");
+      }
       const updatedAt = /* @__PURE__ */ new Date();
       await db.insert(purchaseRecords).values({
         titleKey,
@@ -26867,6 +27030,21 @@ var Actions = {
         stage,
         rating,
         note,
+        gradingCompany,
+        grade,
+        certNumber,
+        signedBy,
+        signatureAuth,
+        conditionGrade,
+        storageLocation,
+        quantity,
+        currency,
+        unpaidPriceCents,
+        expectedArrivalDate,
+        saleStatus,
+        soldPriceCents,
+        soldCurrency,
+        seller,
         updatedAt
       }).onConflictDoUpdate({
         target: purchaseRecords.titleKey,
@@ -26879,6 +27057,21 @@ var Actions = {
           stage,
           rating,
           note,
+          gradingCompany,
+          grade,
+          certNumber,
+          signedBy,
+          signatureAuth,
+          conditionGrade,
+          storageLocation,
+          quantity,
+          currency,
+          unpaidPriceCents,
+          expectedArrivalDate,
+          saleStatus,
+          soldPriceCents,
+          soldCurrency,
+          seller,
           updatedAt
         }
       });
@@ -27492,8 +27685,11 @@ async function upsertRelease(ctx, input2) {
   const [existing] = await db.select().from(releases).where(
     sql`lower(${releases.title}) = lower(${input2.title}) AND ${releases.releaseDate} = ${input2.releaseDate}`
   ).limit(1);
+  if (input2.manual === true && existing) {
+    throw new Error("\u8FD9\u672C\u5DF2\u7ECF\u5728\u65E5\u5386\u6216\u5DF2\u6536\u85CF\u91CC\u4E86\uFF0C\u76F4\u63A5\u5728\u5B83\u7684\u8D2D\u4E70\u8BB0\u5F55\u91CC\u6539\uFF0C\u522B\u91CD\u590D\u6DFB\u52A0\u3002");
+  }
   const today = todayInShanghai();
-  if (input2.releaseDate < today) {
+  if (input2.releaseDate < today && input2.manual !== true) {
     let retained = false;
     if (existing) {
       const [markRows, purchaseRows, prefs] = await Promise.all([
@@ -27523,7 +27719,8 @@ async function upsertRelease(ctx, input2) {
     }
   }
   const storedDimensions = currentDimensions(
-    existing?.appreciationDimensions
+    existing?.appreciationDimensions,
+    existing?.appreciationCriteriaVersion
   );
   const appreciationDimensions = input2.appreciationDimensions !== void 0 ? input2.appreciationDimensions : input2.appreciationScore != null && storedDimensions !== null && input2.appreciationScore !== appreciationDimensionsTotal(storedDimensions) ? null : storedDimensions;
   const values = {
@@ -27537,6 +27734,9 @@ async function upsertRelease(ctx, input2) {
     releaseDate: input2.releaseDate,
     // Omitting focDate keeps the stored cutoff; explicit null clears it.
     focDate: input2.focDate !== void 0 ? input2.focDate : existing?.focDate ?? null,
+    locgId: input2.locgId !== void 0 ? input2.locgId : existing?.locgId ?? null,
+    edition: input2.edition !== void 0 ? input2.edition : existing?.edition ?? null,
+    coverStatus: input2.coverStatus !== void 0 ? input2.coverStatus : existing?.coverStatus ?? null,
     kind: input2.kind ?? existing?.kind ?? "\u5355\u520A",
     // Null price/creators/note mean "not provided" on update: keep the
     // stored values so partial updates (e.g. buzz-only) clear nothing.
@@ -27550,12 +27750,16 @@ async function upsertRelease(ctx, input2) {
     buzzScore: input2.buzzScore !== void 0 ? input2.buzzScore : existing?.buzzScore ?? null,
     buzzBasis: input2.buzzBasis !== void 0 ? input2.buzzBasis : existing?.buzzBasis ?? null,
     buzzCheckedAt: input2.buzzCheckedAt !== void 0 ? input2.buzzCheckedAt : existing?.buzzCheckedAt ?? null,
+    // 新写入的讨论度盖当前口径版本；没传分数时保留旧版本（旧口径
+    // 继续欠重查，不被一次书目更新洗白）。
+    buzzCriteriaVersion: input2.buzzScore !== void 0 ? input2.buzzScore === null ? null : SCORE_CRITERIA_VERSION : existing?.buzzCriteriaVersion ?? null,
     // 多维度写入时总分以五维之和为准（拆解与总分永远一致）；
     // 只传总分的旧调用照常落总分、保留已有维度。
     appreciationScore: input2.appreciationDimensions != null ? appreciationDimensionsTotal(input2.appreciationDimensions) : input2.appreciationScore !== void 0 ? input2.appreciationScore : existing?.appreciationScore ?? null,
     appreciationBasis: input2.appreciationBasis !== void 0 ? input2.appreciationBasis : existing?.appreciationBasis ?? null,
     appreciationCheckedAt: input2.appreciationCheckedAt !== void 0 ? input2.appreciationCheckedAt : existing?.appreciationCheckedAt ?? null,
     appreciationDimensions,
+    appreciationCriteriaVersion: input2.appreciationDimensions != null || input2.appreciationScore !== void 0 ? SCORE_CRITERIA_VERSION : existing?.appreciationCriteriaVersion ?? null,
     verifiedAt: input2.verifiedAt ?? existing?.verifiedAt ?? null,
     coverCheckedAt: input2.coverCheckedAt ?? existing?.coverCheckedAt ?? null,
     sourceName: input2.sourceName,
@@ -27567,7 +27771,7 @@ async function upsertRelease(ctx, input2) {
   const hadAttribution = Boolean(
     existing && (existing.character || existing.artistPreference || existing.seriesPreference)
   );
-  if (!hasAttribution && (!existing || hadAttribution)) {
+  if (!hasAttribution && (!existing || hadAttribution) && input2.manual !== true) {
     throw new Error(
       "\u65B0\u520A\u6761\u76EE\u81F3\u5C11\u8981\u6302\u4E00\u4E2A\u504F\u597D\uFF1Acharacter\uFF08\u504F\u597D\u89D2\u8272\uFF09\u3001artist_preference\uFF08\u504F\u597D\u753B\u5E08\uFF09\u6216 series_preference\uFF08\u504F\u597D\u7CFB\u5217\uFF09\u3002"
     );
@@ -27632,6 +27836,9 @@ async function writeReleaseItem(ctx, args) {
     artistPreference: args.artist_preference,
     seriesPreference: args.series_preference,
     releaseDate: args.release_date,
+    locgId: args.locg_id,
+    edition: args.edition,
+    coverStatus: args.cover_status,
     focDate: args.foc_date,
     kind: args.kind,
     priceCents: args.price === void 0 ? null : Math.round(args.price * 100),
@@ -27652,10 +27859,11 @@ async function writeReleaseItem(ctx, args) {
       keyIssue: args.appreciation_dimensions.key_issue,
       seriesHeat: args.appreciation_dimensions.series_heat
     } : void 0,
-    ...bibliographic ? { verifiedAt: today } : {},
-    ...hasRealVariants ? { coverCheckedAt: today } : {},
+    ...bibliographic && args.manual !== true ? { verifiedAt: today } : {},
+    ...hasRealVariants && args.manual !== true ? { coverCheckedAt: today } : {},
     sourceName: args.source_name,
-    sourceUrl: args.source_url
+    sourceUrl: args.source_url,
+    manual: args.manual === true
   });
 }
 var HOT_STALE_MS = 14 * 24 * 60 * 60 * 1e3;
@@ -27876,7 +28084,11 @@ function appreciationDue(row, today, markedTitleKeys) {
   const focSoon = deadline !== null && days(deadline) >= 0 && days(deadline) <= 14;
   const releaseSoon = row.focDate === null && days(row.releaseDate) >= 0 && days(row.releaseDate) <= 14;
   const near = focSoon || releaseSoon;
-  if (currentDimensions(row.appreciationDimensions) === null) return true;
+  if (currentDimensions(
+    row.appreciationDimensions,
+    row.appreciationCriteriaVersion
+  ) === null)
+    return true;
   if ((row.variants ?? []).some(
     (variant) => currentVariantAppreciation(variant) === null
   )) {
@@ -27930,16 +28142,14 @@ function computeAppreciationStatus(rows, markedTitleKeys, state, today) {
 async function refreshAppreciation(ctx, dryRun, preloaded) {
   const db = ctx.db();
   const today = todayInShanghai();
-  const [rows, markRows, stateRows, prefs] = preloaded ? [
+  const [rows, markRows, stateRows] = preloaded ? [
     preloaded.rows,
     preloaded.markRows,
-    preloaded.state ? [preloaded.state] : [],
-    preloaded.prefs
+    preloaded.state ? [preloaded.state] : []
   ] : await Promise.all([
     db.select().from(releases),
     db.select().from(variantPreorderMarks),
-    db.select().from(appreciationRefreshState),
-    loadPreferences(ctx)
+    db.select().from(appreciationRefreshState)
   ]);
   const markedTitleKeys = new Set(markRows.map((mark) => mark.titleKey));
   const upcoming = rows.filter((row) => row.releaseDate >= today);
@@ -27989,7 +28199,7 @@ async function refreshAppreciation(ctx, dryRun, preloaded) {
   const batch = dueRows.slice(0, APPRECIATION_BATCH_MAX);
   const titles = batch.map((row) => row.title);
   const result = await ctx.agent.spawnTask(
-    appreciationFastMessage(batch, markRows, prefs.artists, today),
+    appreciationFastMessage(batch, markRows, today),
     {
       expectsAction: "finish_appreciation_refresh",
       dedupeKey: "appreciation-refresh"
@@ -28024,7 +28234,7 @@ async function refreshAppreciation(ctx, dryRun, preloaded) {
     titles
   };
 }
-function appreciationFastMessage(batch, markRows, preferredArtists, today) {
+function appreciationFastMessage(batch, markRows, today) {
   const markedVariantsByTitle = /* @__PURE__ */ new Map();
   for (const mark of markRows) {
     const list = markedVariantsByTitle.get(mark.titleKey) ?? [];
@@ -28033,25 +28243,26 @@ function appreciationFastMessage(batch, markRows, preferredArtists, today) {
   }
   const books = batch.map((row, index) => {
     const marked = markedVariantsByTitle.get(row.title.trim().toLowerCase()) ?? [];
+    const buzz = row.buzzScore === null ? "\u672A\u67E5" : !isCurrentCriteria(row.buzzCriteriaVersion) ? "\u65E7\u53E3\u5F84\u5F85\u91CD\u67E5\uFF08\u65E7\u5206\u4F5C\u5E9F\uFF0C\u4E0D\u8981\u53C2\u8003\uFF09" : `${row.buzzScore}\uFF08${row.buzzBasis ?? ""}\uFF0C\u67E5\u4E8E ${row.buzzCheckedAt ?? "\u672A\u77E5"}\uFF09`;
     const variants = (row.variants ?? []).map(
       (variant) => `${variant.name}\uFF08${variant.artist ?? "\u753B\u5E08\u672A\u516C\u5E03"}${variant.kind ? `\uFF0C${variant.kind}` : ""}${variant.priceCents !== null ? `\uFF0C$${(variant.priceCents / 100).toFixed(2)}` : ""}${marked.includes(variant.name) ? "\uFF0C\u2605\u5DF2\u6807" : ""}\uFF09`
     ).join("\uFF1B");
     return [
       `${index + 1}. ${row.title}\uFF08\u53D1\u552E ${row.releaseDate}\uFF0CFOC ${row.focDate ?? "\u672A\u516C\u5E03"}\uFF0C${row.kind}${row.character ? `\uFF0C${row.character}` : ""}${row.seriesPreference ? `\uFF0C\u7CFB\u5217 ${row.seriesPreference}` : ""}\uFF09`,
       `   creators=${row.creators ?? "\u672A\u516C\u5E03"} note=${row.note ?? "\u65E0"}`,
-      `   buzz=${row.buzzScore === null ? "\u672A\u67E5" : `${row.buzzScore}\uFF08${row.buzzBasis ?? ""}\uFF0C\u67E5\u4E8E ${row.buzzCheckedAt ?? "\u672A\u77E5"}\uFF09`}`,
+      `   buzz=${buzz}`,
       `   variants=${variants || "\u6682\u65E0\u53D8\u4F53\u6570\u636E"}${marked.length > 0 ? ` \u2605\u5DF2\u6807\u60F3\u9884\u5B9A\uFF1A${marked.join("\u3001")}` : ""}`
     ].join("\n");
   });
   return [
     `\u4E3A\u6F2B\u753B\u63A8\u8350\u5899\uFF08slug: man-hua-tui-jian-qiang\uFF09\u5FEB\u901F\u8BC4\u4F30\u5347\u503C\u7A7A\u95F4\u9884\u6D4B\u3002\u4ECA\u5929 ${today}\uFF08Asia/Shanghai\uFF09\u3002\u9759\u9ED8\u5B8C\u6210\uFF0C\u4E0D\u7ED9\u7528\u6237\u53D1\u6D88\u606F\u3002`,
     "",
-    `\u53EA\u8BC4\u4E0B\u9762 ${batch.length} \u672C\uFF08\u5DF2\u6807\u60F3\u9884\u5B9A\u5728\u524D + \u5E97\u91CC\u5468\u65E5\u5B9E\u9645\u622A\u6B62 14 \u5929\u5185\u672A\u622A\u6B62\uFF09\u3002\u6570\u636E\u5168\u5728\u4E0B\u9762\uFF1A\u4E0D\u8BB8\u4E0A\u7F51\u6DF1\u641C/\u67E5\u793E\u5A92/\u6253\u5F00\u6765\u6E90\u9875\uFF0C\u7528\u5DF2\u6709\u5B57\u6BB5\u5224\u65AD\uFF0C\u7F3A\u8BC1\u636E\u7ED9\u4F4E\u5206\u5E76\u5728 basis \u6CE8\u660E\u300C\u5FEB\u901F\u8BC4\u4F30\uFF0C\u672A\u67E5\u5230\u2026\u300D\u3002\u76EE\u6807\u51E0\u5206\u949F\u8BC4\u5B8C\u3002\u504F\u597D\u753B\u5E08\uFF08\u5C01\u9762\u753B\u5E08\u7EF4\u52A0\u6743\uFF09\uFF1A${preferredArtists.join("\u3001") || "\u65E0"}\u3002`,
+    `\u53EA\u8BC4\u4E0B\u9762 ${batch.length} \u672C\uFF08\u5DF2\u6807\u60F3\u9884\u5B9A\u5728\u524D + \u5E97\u91CC\u5468\u65E5\u5B9E\u9645\u622A\u6B62 14 \u5929\u5185\u672A\u622A\u6B62\uFF09\u3002\u6570\u636E\u5168\u5728\u4E0B\u9762\uFF1A\u4E0D\u8BB8\u4E0A\u7F51\u6DF1\u641C/\u67E5\u793E\u5A92/\u6253\u5F00\u6765\u6E90\u9875\uFF0C\u7528\u5DF2\u6709\u5B57\u6BB5\u5224\u65AD\uFF0C\u7F3A\u8BC1\u636E\u7ED9\u4F4E\u5206\u5E76\u5728 basis \u6CE8\u660E\u300C\u5FEB\u901F\u8BC4\u4F30\uFF0C\u672A\u67E5\u5230\u2026\u300D\u3002\u76EE\u6807\u51E0\u5206\u949F\u8BC4\u5B8C\u3002\u5347\u503C\u6F5C\u529B\u548C\u8BA8\u8BBA\u5EA6\u53EA\u770B\u5E02\u573A\u672C\u8EAB\uFF0C\u4E0D\u8003\u8651\u7528\u6237\u504F\u597D\uFF1A\u504F\u597D\u89D2\u8272/\u753B\u5E08/\u7CFB\u5217\u4E0D\u52A0\u5206\uFF0Cbasis \u4E0D\u8BB8\u62FF\u300C\u662F\u7528\u6237\u504F\u597D\u300D\u5F53\u7406\u7531\uFF1B\u504F\u597D\u53EA\u51B3\u5B9A\u9009\u4E66\u8303\u56F4\u3001\u6807\u8BB0\u5C55\u793A\u548C\u8BC4\u4F30\u5148\u540E\u3002\u53E6\u53EF\u5148\u7528 python scripts/appreciation_rules.py \u505A\u89C4\u5219\u521D\u7B5B\uFF0C\u53EA\u4F5C\u5BF9\u7167\uFF0C\u4E0D\u5F97\u7167\u6284\u9ED8\u8BA4\u5206\u6216\u66FF\u4EE3\u5E26\u4F9D\u636E\u7684\u6700\u7EC8\u5206\u3002`,
     "",
     "\u5F85\u8BC4\u4E66\u5355\uFF1A",
     ...books,
     "",
-    "\u8BA1\u5206\uFF08\u4E94\u7EF4\u5404 0-20\uFF0C\u603B\u5206\u670D\u52A1\u7AEF\u6309\u4E94\u7EF4\u4E4B\u548C\u843D\u5E93\uFF1B\u6FC0\u52B1\u6BD4\u4F8B/\u7B94\u9762\u5DE5\u827A\u4E0D\u8BA1\u5206\uFF0Cbasis \u4E0D\u8BB8\u62FF\u6BD4\u4F8B\u5F53\u7406\u7531\uFF1B\u7EDD\u4E0D\u7F16\u5370\u91CF/\u4EF7\u683C/\u9500\u91CF\uFF0C\u4E0D\u627F\u8BFA\u5347\u503C\uFF09\uFF1A\u2460topic_buzz \u8BDD\u9898\u8BA8\u8BBA\u2014\u2014\u7528\u7ED9\u5B9A buzz \u6298\u7B97\uFF0880+\u219217-20\u300160\u219214\u300140\u219210\u300120\u21926\u30010\u21920-2\uFF1B\u672A\u67E5\u21920-4 \u6CE8\u660E\uFF09\uFF0Cbasis \u5F15 buzz \u4F9D\u636E\uFF1B\u2461cover_artist \u5C01\u9762\u753B\u5E08\u2014\u2014\u6309\u53D8\u4F53\u753B\u5E08\u4EBA\u6C14/\u7C89\u4E1D\u76D8\uFF0C\u504F\u597D\u753B\u5E08\u4E3B\u5C01\u9762\u6216\u91CD\u8981\u53D8\u4F53\u52A0\u6743\uFF0C\u4E8C\u7EA7\u5E02\u573A\u8868\u73B0\u53EA\u5199\u786E\u77E5\u7684\uFF1B\u2462cover_art \u753B\u9762\u672C\u8EAB\u2014\u2014\u636E note \u753B\u9762\u63CF\u8FF0/\u53D8\u4F53\u9898\u6750/\u753B\u5E08\u98CE\u683C\u5224\u6784\u56FE/\u59FF\u6001/\u51FA\u5708\u6F5C\u529B/\u540D\u573A\u9762\u590D\u523B\uFF0Cnote \u6CA1\u63CF\u8FF0\u753B\u9762\u7ED9 \u226412 \u5E76\u6CE8\u660E\u300C\u5FEB\u901F\u8BC4\u4F30\uFF0C\u672A\u9010\u5F20\u770B\u56FE\u300D\uFF1B\u2463key_issue \u5173\u952E\u6027\u2014\u2014\u53EA\u8BA4\u671F\u53F7\u4E0E note \u5199\u660E\u7684\u9996\u767B\u573A/\u8D77\u6E90/\u5927\u4E8B\u4EF6/\u91CC\u7A0B\u7891\u53F7\uFF08#1/#100\u2026\uFF09\uFF0C\u666E\u901A\u671F\u53F7 0-4\uFF1B\u2464series_heat \u7CFB\u5217/\u89D2\u8272\u70ED\u5EA6\u2014\u2014\u70ED\u95E8 15-20\u3001\u666E\u901A\u8FDE\u8F7D 7-11\u3001\u51B7\u95E8 0-5\u3002\u6BCF\u7EF4 basis \u4E00\u53E5\u5199\u5177\u4F53\u4F9D\u636E\uFF1Bappreciation_basis \u4E00\u53E5\u5199\u4E3B\u8981\u9A71\u52A8\u3002",
+    "\u8BA1\u5206\uFF08\u4E94\u7EF4\u5404 0-20\uFF0C\u603B\u5206\u670D\u52A1\u7AEF\u6309\u4E94\u7EF4\u4E4B\u548C\u843D\u5E93\uFF1B\u6FC0\u52B1\u6BD4\u4F8B/\u7B94\u9762\u5DE5\u827A\u4E0D\u8BA1\u5206\uFF0Cbasis \u4E0D\u8BB8\u62FF\u6BD4\u4F8B\u5F53\u7406\u7531\uFF1B\u7EDD\u4E0D\u7F16\u5370\u91CF/\u4EF7\u683C/\u9500\u91CF\uFF0C\u4E0D\u627F\u8BFA\u5347\u503C\uFF09\uFF1A\u2460topic_buzz \u8BDD\u9898\u8BA8\u8BBA\u2014\u2014\u7528\u7ED9\u5B9A buzz \u6298\u7B97\uFF0880+\u219217-20\u300160\u219214\u300140\u219210\u300120\u21926\u30010\u21920-2\uFF1B\u672A\u67E5\u21920-4 \u6CE8\u660E\uFF09\uFF0Cbasis \u5F15 buzz \u4F9D\u636E\uFF1B\u2461cover_artist \u5C01\u9762\u753B\u5E08\u2014\u2014\u53EA\u6309\u5E02\u573A\u70ED\u5EA6\u8BC4\uFF08\u53D8\u4F53\u753B\u5E08\u4EBA\u6C14/\u7C89\u4E1D\u76D8\u3001\u4E8C\u7EA7\u5E02\u573A\u8868\u73B0\uFF0C\u53EA\u5199\u786E\u77E5\u7684\uFF09\uFF0C\u662F\u4E0D\u662F\u7528\u6237\u504F\u597D\u753B\u5E08\u3001\u662F\u4E0D\u662F\u4E3B\u5C01\u9762\u90FD\u4E0D\u52A0\u5206\uFF1B\u2462cover_art \u753B\u9762\u672C\u8EAB\u2014\u2014\u636E note \u753B\u9762\u63CF\u8FF0/\u53D8\u4F53\u9898\u6750/\u753B\u5E08\u98CE\u683C\u5224\u6784\u56FE/\u59FF\u6001/\u51FA\u5708\u6F5C\u529B/\u540D\u573A\u9762\u590D\u523B\uFF0Cnote \u6CA1\u63CF\u8FF0\u753B\u9762\u7ED9 \u226412 \u5E76\u6CE8\u660E\u300C\u5FEB\u901F\u8BC4\u4F30\uFF0C\u672A\u9010\u5F20\u770B\u56FE\u300D\uFF1B\u2463key_issue \u5173\u952E\u6027\u2014\u2014\u53EA\u8BA4\u671F\u53F7\u4E0E note \u5199\u660E\u7684\u9996\u767B\u573A/\u8D77\u6E90/\u5927\u4E8B\u4EF6/\u91CC\u7A0B\u7891\u53F7\uFF08#1/#100\u2026\uFF09\uFF0C\u666E\u901A\u671F\u53F7 0-4\uFF1B\u2464series_heat \u7CFB\u5217/\u89D2\u8272\u70ED\u5EA6\u2014\u2014\u70ED\u95E8 15-20\u3001\u666E\u901A\u8FDE\u8F7D 7-11\u3001\u51B7\u95E8 0-5\u3002\u6BCF\u7EF4 basis \u4E00\u53E5\u5199\u5177\u4F53\u4F9D\u636E\uFF1Bappreciation_basis \u4E00\u53E5\u5199\u4E3B\u8981\u9A71\u52A8\u3002",
     "",
     "\u5355\u5F20\u53D8\u4F53\uFF1A\u6BCF\u5F20\u7ED9 appreciation_score 0-100\uFF08\u5C01\u9762\u753B\u5E08 0-40 + \u753B\u9762 0-35 + \u8BDD\u9898 0-25\uFF09+ \u4E00\u53E5 basis\uFF1B\u5DF2\u6807\u53D8\u4F53\u5FC5\u7ED9\u3002\u6CA1\u53D8\u4F53\u6570\u636E\u7684\u4E66\u53EA\u8BC4\u6574\u672C\u3002",
     "",
@@ -28147,8 +28358,7 @@ async function refreshCalendar(ctx, source) {
     refreshAppreciation(ctx, false, {
       rows: kept,
       markRows,
-      state: appreciationStateRows[0],
-      prefs
+      state: appreciationStateRows[0]
     }).catch(() => null),
     (async () => {
       if (secondaryDue.length === 0) return false;
@@ -28391,7 +28601,8 @@ function calendarBackfillMessage(args) {
       row.seriesPreference ? `series_preference=${row.seriesPreference}` : null
     ].filter((part) => part !== null).join(" ");
     const variantNames = (row.variants ?? []).map((variant) => variant.name).join("\u3001");
-    return `- ${row.title}\uFF08${row.publisherLabel}\uFF0C\u53D1\u552E ${row.releaseDate}\uFF0CFOC ${row.focDate ?? "\u672A\u516C\u5E03"}\uFF0C\u5E97\u91CC\u622A\u6B62 ${deadline ?? "\u672A\u516C\u5E03"}${attribution ? `\uFF0C${attribution}` : ""}\uFF0C\u5DF2\u6709\u53D8\u4F53\uFF1A${variantNames || "\u65E0\u8BB0\u5F55"}\uFF0C\u8BA8\u8BBA\u5EA6${row.buzzCheckedAt === today ? "\u4ECA\u5929\u5DF2\u67E5" : row.buzzCheckedAt ? `\u67E5\u4E8E ${row.buzzCheckedAt}` : "\u672A\u67E5"}\uFF09${row.sourceUrl}`;
+    const buzzState = row.buzzScore === null ? "\u672A\u67E5" : !isCurrentCriteria(row.buzzCriteriaVersion) ? "\u65E7\u53E3\u5F84\u5F85\u91CD\u67E5\uFF08\u65E7\u5206\u4F5C\u5E9F\uFF0C\u4E0D\u8981\u53C2\u8003\uFF09" : row.buzzCheckedAt === today ? "\u4ECA\u5929\u5DF2\u67E5" : row.buzzCheckedAt ? `\u67E5\u4E8E ${row.buzzCheckedAt}` : "\u5DF2\u67E5\u65E5\u671F\u672A\u77E5";
+    return `- ${row.title}\uFF08${row.publisherLabel}\uFF0C\u53D1\u552E ${row.releaseDate}\uFF0CFOC ${row.focDate ?? "\u672A\u516C\u5E03"}\uFF0C\u5E97\u91CC\u622A\u6B62 ${deadline ?? "\u672A\u516C\u5E03"}${attribution ? `\uFF0C${attribution}` : ""}\uFF0C\u5DF2\u6709\u53D8\u4F53\uFF1A${variantNames || "\u65E0\u8BB0\u5F55"}\uFF0C\u8BA8\u8BBA\u5EA6${buzzState}\uFF09${row.sourceUrl}`;
   }).join("\n");
   const debtList = coverDebt.map(
     ({ row, missing, noVariants }) => `- ${row.title}\uFF08\u53D1\u552E ${row.releaseDate}\uFF09\u7F3A\u56FE\uFF1A${noVariants ? "\u6574\u672C\u65E0\u53D8\u4F53\u8BB0\u5F55\uFF0C\u5148\u6838\u5BF9\u53D8\u4F53\u6E05\u5355\u518D\u9010\u5F20\u8865\u56FE" : missing.join("\u3001")} ${row.sourceUrl}`
@@ -28426,7 +28637,7 @@ function calendarBackfillMessage(args) {
     "",
     "\u5199\u5165\uFF1A\u7528 add_releases \u6279\u91CF\u5199\u56DE\uFF08\u7528 DSH \u5DE5\u5177 manhua_wall_action\uFF0Cname \u4F20 action \u540D\u3001args \u4F20\u53C2\uFF09\uFF0C\u6BCF\u67E5\u5B8C\u7EA6 8 \u672C\u5199\u4E00\u6279\uFF0C\u4E0D\u8981\u9010\u672C\u8C03\u7528\u3002\u6BCF\u6761\uFF1Atitle \u5E26\u671F\u53F7\u3001publisher\u3001\u5F52\u5C5E\u5B57\u6BB5\uFF08\u81F3\u5C11\u4E00\u79CD\uFF1B\u7A97\u53E3\u4E66\u7167\u6284\u6E05\u5355\u5F52\u5C5E\uFF09\u3001release_date\u3001foc_date\uFF08\u5982\u6838\u5B9E\u5230\uFF09\u3001kind\u3001price/creators/note\uFF08\u5982\u6709\uFF09\u3001source_name\u3001source_url\uFF08\u5B9E\u9645\u67E5\u7684\u9875\u9762\uFF09\u3001variants\uFF08name/artist/price/kind + cover_base64\uFF1B\u672C\u5730\u56FE\u53EF\u7528\u672C\u673A Node createRuntime \u8BFB\u5165 base64\uFF1B\u53EA\u5199\u6838\u5B9E\u5230\u7684\uFF0C\u5DF2\u516C\u5E03\u56FE\u7247\u7684\u53D8\u4F53\u5FC5\u987B\u5E26\u56FE\uFF09\u3002\u540C\u540D\u540C\u53D1\u552E\u65E5\u5E42\u7B49\u66F4\u65B0\uFF0C\u7167\u5E38\u5199\u3002failed \u91CC\u7684\u6761\u76EE\u5355\u72EC\u91CD\u8BD5\u4E00\u6B21\uFF0C\u8FD8\u5931\u8D25\u8DF3\u8FC7\u3002",
     "",
-    "\u8BA8\u8BBA\u5EA6 buzz\uFF08\u53EA\u67E5\u4E0A\u9762\u6807\u6CE8\u8303\u56F4\uFF09\uFF1A\u8FD1 14 \u5929\uFF0C\u8BBA\u575B+\u793E\u5A92\u90FD\u67E5\uFF08Reddit r/comicbooks\u3001X/Threads\u3001\u65B0\u95FB\u7AD9\u3001\u64AD\u5BA2\uFF09\u3002\u8BA1\u5206\uFF1A\u4E13\u95E8\u5E16\u5B50/\u6587\u7AE0/\u89C6\u9891/\u64AD\u5BA2\u6570\u91CF\u5360 50\uFF080=0\u30011=15\u30012-3=30\u30014-6=40\u30017+=50\uFF0C\u53EA\u7B97\u67E5\u5230\u7684\uFF09+\u4E92\u52A8 30\uFF08\u51E0\u4E4E\u6CA1 0-10\u3001\u51E0\u5341\u8BC4\u8BBA 15-20\u3001\u51E0\u767E+ 25-30\uFF09+\u4E8B\u4EF6\u9A71\u52A8 20\uFF08\u5F71\u89C6/\u5927\u4E8B\u4EF6/\u521B\u4F5C\u8005\u65B0\u95FB 10-20\uFF0C\u65E0=0\uFF09\uFF0C\u5C01\u9876 100\u3002buzz_basis \u5199\u5177\u4F53\u5185\u5BB9+\u65E5\u671F\uFF0C\u67E5\u4E0D\u5230\u8001\u5B9E\u4F4E\u5206\u5199\u300C\u8FD1\u4E24\u5468\u6CA1\u67E5\u5230\u660E\u663E\u8BA8\u8BBA\u300D\uFF0Cbuzz_checked_at \u586B\u4ECA\u5929\u3002\u968F\u8BE5\u4E66\u6761\u76EE\u4E00\u8D77\u5199\u56DE\uFF08\u5E26\u4E0A foc_date \u548C\u5F52\u5C5E\uFF09\uFF0C\u4E0D\u8981\u4E3A buzz \u5355\u72EC\u53D1\u4E00\u6B21\u8C03\u7528\u3002",
+    '\u8BA8\u8BBA\u5EA6 buzz\uFF08\u53EA\u67E5\u4E0A\u9762\u6807\u6CE8\u8303\u56F4\uFF09\uFF1A\u5148\u5728\u6F2B\u753B\u5899\u9879\u76EE\u6839\u76EE\u5F55\u8FD0\u884C `python scripts/buzz_counter.py "\u4E66\u540D1" "\u4E66\u540D2"`\uFF08\u53EA\u4F20\u672C\u6B21\u8981\u67E5\u7684\u4E66\uFF09\uFF0C\u62FF\u8FD1 14 \u5929 Google News \u65B0\u95FB\u6761\u6570\u3001quantity_score_of_50\uFF08\u6570\u91CF\u5206\u6EE1\u5206 50\uFF09\u548C\u8BC1\u636E\u6E05\u5355\u3002\u811A\u672C\u53EA\u505A\u6570\u91CF\u9884\u68C0\uFF1A\u76F8\u5173\u6027\u5FC5\u987B\u7531\u4F60\u590D\u6838\uFF0C\u811A\u672C error \u6216\u6CA1\u67E5\u5230\u5C31\u6309\u672A\u67E5\u5230\u5199\uFF0C\u4E0D\u7F16\u6761\u6570\uFF1B\u4E0D\u8981\u518D\u9010\u672C\u7528 web_search \u6570\u65B0\u95FB\uFF0C\u4E5F\u4E0D\u8981\u4E3A\u8FD9\u4E9B\u4E66\u53E6\u5F00\u4E00\u8F6E\u793E\u5A92\u6DF1\u6316\u3002\u5728\u8BC1\u636E\u6E05\u5355\u4E0A\u8865\u4E92\u52A8\u5206 0-30\uFF08\u51E0\u4E4E\u6CA1 0-10\uFF0C\u51E0\u5341\u8BC4\u8BBA 15-20\uFF0C\u51E0\u767E+ 25-30\uFF09\u548C\u4E8B\u4EF6\u9A71\u52A8\u5206 0-20\uFF08\u5F71\u89C6/\u5927\u4E8B\u4EF6/\u521B\u4F5C\u8005\u65B0\u95FB 10-20\uFF0C\u65E0=0\uFF09\uFF0C\u603B\u5206\u5C01\u9876 100\uFF1B\u811A\u672C\u6570\u91CF\u5206 + \u4E92\u52A8 + \u4E8B\u4EF6\u3002buzz_basis \u5199\u5177\u4F53\u5185\u5BB9+\u65E5\u671F\uFF0C\u67E5\u4E0D\u5230\u8001\u5B9E\u5199\u300C\u8FD1\u4E24\u5468\u6CA1\u67E5\u5230\u660E\u663E\u8BA8\u8BBA\u300D\uFF0Cbuzz_checked_at \u586B\u4ECA\u5929\u3002\u968F\u8BE5\u4E66\u6761\u76EE\u4E00\u8D77\u5199\u56DE\uFF08\u5E26\u4E0A foc_date \u548C\u5F52\u5C5E\uFF09\uFF0C\u4E0D\u8981\u4E3A buzz \u5355\u72EC\u53D1\u4E00\u6B21\u8C03\u7528\u3002',
     "",
     hasNewPrefs ? "\u6536\u5C3E\uFF1A\u8C03\u7528 finish_calendar_refresh\uFF0Ccharacters_checked/artists_checked/series_checked \u4F20\u2460\u67E5\u8FC7\u7684\u540D\u5B57\uFF08\u6CA1\u67E5\u5230\u4E66\u7684\u4E5F\u4F20\uFF1B\u7A97\u53E3/\u6B20\u8D26\u4E66\u540D\u4E0D\u8981\u6DF7\u8FDB\u6765\uFF09\uFF0Cverified_titles \u4F20\u2461\u91CC\u67E5\u8FC7\u4F46\u6CA1\u53D8\u5316\u7684\u4E66\u540D\uFF0Ccover_checked_titles \u4F20\u2462\u91CC\u67E5\u8FC7\u4ECD\u6CA1\u56FE\u7684\u4E66\u540D\uFF08\u6CA1\u6709\u5C31\u4F20\u7A7A\u6570\u7EC4\uFF09\u3002" : "\u6536\u5C3E\uFF1A\u8C03\u7528 finish_calendar_refresh\uFF08characters_checked/artists_checked/series_checked \u4F20\u7A7A\u6570\u7EC4\uFF09\uFF0Cverified_titles \u4F20\u2461\u91CC\u67E5\u8FC7\u4F46\u6CA1\u53D8\u5316\u7684\u4E66\u540D\uFF0Ccover_checked_titles \u4F20\u2462\u91CC\u67E5\u8FC7\u4ECD\u6CA1\u56FE\u7684\u4E66\u540D\uFF08\u6CA1\u6709\u5C31\u4F20\u7A7A\u6570\u7EC4\uFF09\u3002"
   ].join("\n");
@@ -28637,6 +28848,7 @@ async function upsertRecommendation(ctx, input2) {
       ...input2.characters && input2.characters.length > 0 ? { characters: input2.characters } : {},
       ...input2.artStyle ? { artStyle: input2.artStyle } : {},
       ...input2.artist ? { artist: input2.artist } : {},
+      ...input2.highlightTags && input2.highlightTags.length > 0 ? { highlightTags: input2.highlightTags } : {},
       ...input2.previewItems && input2.previewItems.length > 0 ? { previewItems: input2.previewItems } : {},
       ...input2.buzzScore !== void 0 && input2.buzzScore !== null ? { buzzScore: input2.buzzScore } : {},
       ...input2.buzzBasis ? { buzzBasis: input2.buzzBasis } : {},
@@ -28660,6 +28872,7 @@ async function upsertRecommendation(ctx, input2) {
     characters: input2.characters ?? [],
     artStyle: input2.artStyle ?? null,
     artist: input2.artist ?? null,
+    highlightTags: input2.highlightTags ?? [],
     previewItems: input2.previewItems ?? [],
     buzzScore: input2.buzzScore ?? null,
     buzzBasis: input2.buzzBasis ?? null,
@@ -28690,8 +28903,15 @@ function variantAppreciationLabel(score) {
 function appreciationDimensionsTotal(dimensions) {
   return dimensions.topicBuzz.score + dimensions.coverArtist.score + dimensions.coverArt.score + dimensions.keyIssue.score + dimensions.seriesHeat.score;
 }
-var APPRECIATION_CRITERIA_VERSION = 2;
-function currentDimensions(raw) {
+var SCORE_CRITERIA_VERSION = 3;
+var APPRECIATION_CRITERIA_VERSION = SCORE_CRITERIA_VERSION;
+function isCurrentCriteria(version3) {
+  return (version3 ?? 0) >= SCORE_CRITERIA_VERSION;
+}
+function currentDimensions(raw, criteriaVersion) {
+  if (criteriaVersion !== void 0 && !isCurrentCriteria(criteriaVersion)) {
+    return null;
+  }
   if (raw === null || typeof raw !== "object") return null;
   const record2 = raw;
   const keys = [
@@ -30015,11 +30235,11 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
         ...state,
         running: [...running],
         now: (/* @__PURE__ */ new Date()).toISOString(),
-        note: "Host jobs run while DSH Desktop is open. Cover debt uses Asia/Shanghai 08:55; Midtown uses America/New_York 00:05 with stale-page retries at 00:35 / 01:05 (DST-aware). Missed day catches up once on the next launch. The daily recommendation 08:22 runs in DSH native automation (new session each day), not in this host timer.",
+        note: "Host scripts run while DSH Desktop is open. Cover debt uses Asia/Shanghai 08:55; Midtown uses America/New_York 00:05 with stale-page retries at 00:35 / 01:05 (DST-aware). The three AI tasks are registered and kept active by the plugin through DSH ctx.schedule (new DSH session per run); the scheduler itself makes no model calls.",
         future_jobs: [
-          "\u6BCF\u65E5\u63A8\u8350 08:22\uFF08DSH \u539F\u751F\u8C03\u5EA6\uFF0C\u6BCF\u65E5\u65B0\u4F1A\u8BDD\uFF1B\u4E0D\u5728 Host \u5B9A\u65F6\u5668\u5185\uFF09",
-          "\u6BCF\u65E5\u7A97\u53E3 / \u8BA8\u8BBA\u5EA6 / \u5347\u503C 09:15\uFF08DSH \u539F\u751F\u8C03\u5EA6\uFF0C\u6BCF\u65E5\u65B0\u4F1A\u8BDD\uFF1B\u4E0D\u5728 Host \u5B9A\u65F6\u5668\u5185\uFF09",
-          "\u5468\u56DB\u9009\u4E66\u5468\u62A5 14:32\uFF08DSH \u539F\u751F\u8C03\u5EA6\uFF0C\u6BCF\u5468\u56DB\u65B0\u4F1A\u8BDD\uFF1B\u4E0D\u5728 Host \u5B9A\u65F6\u5668\u5185\uFF09"
+          "\u6BCF\u65E5\u63A8\u8350 08:22\uFF08\u63D2\u4EF6\u6258\u7BA1\uFF0C\u901A\u8FC7 DSH ctx.schedule\uFF1B\u6BCF\u65E5\u65B0\u4F1A\u8BDD\uFF09",
+          "\u6BCF\u65E5\u7A97\u53E3 / \u8BA8\u8BBA\u5EA6 / \u5347\u503C 09:15\uFF08\u63D2\u4EF6\u6258\u7BA1\uFF0C\u901A\u8FC7 DSH ctx.schedule\uFF1B\u6BCF\u65E5\u65B0\u4F1A\u8BDD\uFF09",
+          "\u5468\u56DB\u9009\u4E66\u5468\u62A5 14:32\uFF08\u63D2\u4EF6\u6258\u7BA1\uFF0C\u901A\u8FC7 DSH ctx.schedule\uFF1B\u6BCF\u5468\u56DB\u65B0\u4F1A\u8BDD\uFF09"
         ]
       };
     },

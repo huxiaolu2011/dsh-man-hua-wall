@@ -1,4 +1,4 @@
-﻿// Actions for the comic recommendation wall （漫画推荐墙）.
+// Actions for the comic recommendation wall （漫画推荐墙）.
 //
 // - list_recommendations: the whole wall, newest date first, plus counts.
 //   Each item carries characters, art_style and preview_images
@@ -46,6 +46,23 @@ const publisherInput = z
     value === "DC" || value === "dc" ? "DC" : "Marvel",
   );
 
+const purchaseGradingCompanyInput = z.enum(["CGC", "CBCS", "PGX"]);
+const purchaseSignatureAuthInput = z.enum(["SS", "COA", "未认证"]);
+const purchaseConditionGradeInput = z.enum([
+  "NM",
+  "NM-",
+  "VF/NM",
+  "VF",
+  "VF-",
+  "FN/VF",
+  "FN",
+  "FN-",
+  "VG",
+  "GD",
+  "FR",
+  "PR",
+]);
+const purchaseCurrencyInput = z.enum(["USD", "CNY", "HKD", "JPY", "EUR"]);
 const characterName = z.string().trim().min(1).max(50);
 
 const previewImageInput = z.union([
@@ -73,6 +90,7 @@ const recommendationShape = z.object({
   characters: z.array(z.string()),
   art_style: z.string().nullable(),
   artist: z.string().nullable(),
+  highlight_tags: z.array(z.string()),
   preview_images: z.array(
     z.object({
       url: z.string().nullable(),
@@ -208,6 +226,9 @@ const releaseShape = z.object({
   series_preference: z.string().nullable(),
   release_date: z.string(),
   foc_date: z.string().nullable(),
+  locg_id: z.string().nullable(),
+  edition: z.string().nullable(),
+  cover_status: z.enum(["covered", "pending", "unpublished"]).nullable(),
   kind: z.enum(["单刊", "合订本", "特别篇"]),
   price: z.number().nullable(),
   creators: z.string().nullable(),
@@ -254,6 +275,21 @@ const releaseShape = z.object({
       channel: z.string().nullable(),
       rating: z.number().nullable(),
       note: z.string().nullable(),
+      grading_company: purchaseGradingCompanyInput.nullable(),
+      grade: z.number().nullable(),
+      cert_number: z.string().nullable(),
+      signed_by: z.string().nullable(),
+      signature_auth: purchaseSignatureAuthInput.nullable(),
+      condition_grade: purchaseConditionGradeInput.nullable(),
+      storage_location: z.string().nullable(),
+      quantity: z.number(),
+      currency: purchaseCurrencyInput,
+      unpaid_price: z.number().nullable(),
+      expected_arrival_date: z.string().nullable(),
+      sale_status: z.enum(["holding", "for_sale", "sold"]),
+      sold_price: z.number().nullable(),
+      sold_currency: purchaseCurrencyInput,
+      seller: z.string().nullable(),
       updated_at: z.string(),
     })
     .nullable(),
@@ -265,12 +301,14 @@ const releaseShape = z.object({
   buzz_label: z.string().nullable(),
   buzz_basis: z.string().nullable(),
   buzz_checked_at: z.string().nullable(),
+  buzz_criteria_version: z.number().nullable(),
   // 升值空间预测 (appreciation potential 0-100, label 低/中/高/很高
   // derived from the score); null until the daily refresh assesses it.
   appreciation_score: z.number().nullable(),
   appreciation_label: z.string().nullable(),
   appreciation_basis: z.string().nullable(),
   appreciation_checked_at: z.string().nullable(),
+  appreciation_criteria_version: z.number().nullable(),
   appreciation_dimensions: appreciationDimensionsShape,
   // 快速评估队列：pending = 现在欠评（已标想预定或 FOC 未来 14 天内
   // 未截止且没评/旧口径/该重评）；in_batch = 已在本批快速评估任务里。
@@ -354,6 +392,12 @@ const releaseItemSchema = z.object({
   price: z.number().positive().max(100000).optional(),
   creators: z.string().trim().max(200).optional(),
   note: z.string().trim().max(300).optional(),
+  locg_id: z.string().trim().max(80).nullable().optional(),
+  edition: z.string().trim().max(100).nullable().optional(),
+  cover_status: z
+    .enum(["covered", "pending", "unpublished"])
+    .nullable()
+    .optional(),
   variants: z
     .array(
       z.object({
@@ -372,6 +416,9 @@ const releaseItemSchema = z.object({
     .optional(),
   source_name: z.string().trim().min(1).max(100),
   source_url: z.string().trim().url().max(1000),
+  // 手动添加已收藏：允许已发售日期、允许无偏好归属。只给 UI 用；
+  // 普通抓取不传，旧行为不变。
+  manual: z.boolean().optional(),
   buzz_score: z.number().int().min(0).max(100).optional(),
   buzz_basis: z.string().trim().max(300).optional(),
   buzz_checked_at: z
@@ -430,6 +477,7 @@ interface UpsertInput {
   characters?: string[];
   artStyle?: string | null;
   artist?: string | null;
+  highlightTags?: string[];
   previewItems?: PreviewItem[];
   buzzScore?: number | null;
   buzzBasis?: string | null;
@@ -482,6 +530,7 @@ export const Actions = {
           characters: row.characters ?? [],
           art_style: row.artStyle,
           artist: row.artist,
+          highlight_tags: row.highlightTags ?? [],
           preview_images: await Promise.all(
             (row.previewItems ?? []).map(async (item) => ({
               url: item.blobKey ? await ctx.blobs.getUrl(item.blobKey) : null,
@@ -553,6 +602,10 @@ export const Actions = {
       characters: z.array(characterName).max(12).optional(),
       art_style: z.string().trim().max(50).optional(),
       artist: z.string().trim().max(100).optional(),
+      highlight_tags: z
+        .array(z.enum(["故事好", "画得好", "点子新"]))
+        .max(3)
+        .optional(),
       preview_images: z.array(previewImageInput).max(6).optional(),
       buzz_score: z.number().int().min(0).max(100).optional(),
       buzz_basis: z.string().trim().max(300).optional(),
@@ -609,6 +662,7 @@ export const Actions = {
         characters: characters.length > 0 ? characters : undefined,
         artStyle: args.art_style ? args.art_style : undefined,
         artist: args.artist ? args.artist : undefined,
+        highlightTags: args.highlight_tags?.length ? args.highlight_tags : undefined,
         previewItems,
         buzzScore: args.buzz_score,
         buzzBasis: args.buzz_basis ? args.buzz_basis : undefined,
@@ -1112,7 +1166,7 @@ export const Actions = {
 
   add_release: defineAction({
     description:
-      "Adds/updates one 新刊日历 entry (upcoming release for a favourite character/artist/series). Idempotent on title+release_date (title case-insensitive). character=偏好角色中文名 (same names as preferences;衍生刊也填偏好角色名）, artist_preference=偏好画师名 (interior/main cover/important variant; dual attribution when both apply), series_preference=偏好系列名 (any publisher; reprints/specials count, title them e.g. 示例系列 #1 (3rd Printing)); at least one attribution required on a new entry, omitting keeps stored, null clears. foc_date=verified publisher FOC (usually Monday) — shop deadline is the Sunday before it, page derives it; never estimate foc_date, omit keeps stored, null clears. variants merge by name (omitting variants/a cover never clears); each {name, artist, price USD, kind （主封面/Card Stock/Foil/1:25 激励版…), cover_base64 or $file ≤480px/≤80KB}; only verified variants, published covers must carry the image. buzz_* （讨论度） only for books releasing ≤14d or shop deadline not passed: past-14-days discussion only, forums AND social (Reddit/X/Threads/news/podcasts), score=items tiered to 50 (0=0,1=15,2-3=30,4-6=40,7+=50, count only found) + interaction 0-30 + event driver 0-20; buzz_basis names found items+dates or 「近两周没查到明显讨论」. appreciation: prefer set_appreciation_batch; here appreciation_dimensions=five dims 0-20 {score,basis} topic_buzz/cover_artist/cover_art/key_issue/series_heat (total=sum, server stores it; incentive ratio/foil do NOT score), per-variant appreciation_score 0-100 (cover artist 0-40 + cover art 0-35 + topic 0-25) + basis; assess only 想预定-starred or deadline ≤14d unpassed. Omitting buzz/appreciation/foc/variants/price/creators/note/kind keeps stored values (partial updates safe). Past release_date deletes the entry (deleted=true). 想预定 stars are stored separately and survive. For several books use add_releases (one call).",
+      "Adds/updates one 新刊日历 entry (upcoming release for a favourite character/artist/series). Idempotent on title+release_date (title case-insensitive). manual=true is for the user's manual 已收藏 add: it allows a past release_date (not deleted) and allows no preference attribution; it does not change normal add_release behavior. character=偏好角色中文名 (same names as preferences;衍生刊也填偏好角色名）, artist_preference=偏好画师名 (interior/main cover/important variant; dual attribution when both apply), series_preference=偏好系列名 (any publisher; reprints/specials count, title them e.g. 示例系列 #1 (3rd Printing)); at least one attribution required on a new entry, omitting keeps stored, null clears. foc_date=verified publisher FOC (usually Monday) — shop deadline is the Sunday before it, page derives it; never estimate foc_date, omit keeps stored, null clears. variants merge by name (omitting variants/a cover never clears); each {name, artist, price USD, kind （主封面/Card Stock/Foil/1:25 激励版…), cover_base64 or $file ≤480px/≤80KB}; only verified variants, published covers must carry the image. buzz_* （讨论度） only for books releasing ≤14d or shop deadline not passed: past-14-days discussion only, forums AND social (Reddit/X/Threads/news/podcasts), score=items tiered to 50 (0=0,1=15,2-3=30,4-6=40,7+=50, count only found) + interaction 0-30 + event driver 0-20; buzz_basis names found items+dates or 「近两周没查到明显讨论」. appreciation: prefer set_appreciation_batch; here appreciation_dimensions=five dims 0-20 {score,basis} topic_buzz/cover_artist/cover_art/key_issue/series_heat (total=sum, server stores it; incentive ratio/foil do NOT score), per-variant appreciation_score 0-100 (cover artist 0-40 + cover art 0-35 + topic 0-25) + basis; assess only 想预定-starred or deadline ≤14d unpassed. Omitting buzz/appreciation/foc/variants/price/creators/note/kind keeps stored values (partial updates safe). Past release_date deletes the entry (deleted=true), except manual=true. 想预定 stars are stored separately and survive. For several books use add_releases (one call).",
     request: releaseItemSchema,
     response: z.object({
       id: z.number(),
@@ -1246,6 +1300,7 @@ export const Actions = {
               appreciationBasis: item.appreciation_basis,
               appreciationCheckedAt: item.appreciation_checked_at,
               appreciationDimensions: dimensions,
+              appreciationCriteriaVersion: APPRECIATION_CRITERIA_VERSION,
               variants: mergeVariants(row.variants ?? [], variantScores),
               updatedAt: new Date(),
             })
@@ -1367,7 +1422,11 @@ export const Actions = {
       const items = await Promise.all(
         rows.map(async (row) => {
           // 旧口径评估（旧维度键/只有总分）不展示，待新口径重评。
-          const dimensions = currentDimensions(row.appreciationDimensions);
+          const dimensions = currentDimensions(
+            row.appreciationDimensions,
+            row.appreciationCriteriaVersion,
+          );
+          const buzzCurrent = isCurrentCriteria(row.buzzCriteriaVersion);
           const purchaseRecord = purchaseRecordByTitle.get(
             row.title.trim().toLowerCase(),
           );
@@ -1381,6 +1440,9 @@ export const Actions = {
             series_preference: row.seriesPreference,
             release_date: row.releaseDate,
             foc_date: row.focDate,
+            locg_id: row.locgId,
+            edition: row.edition,
+            cover_status: row.coverStatus,
             kind: row.kind,
             price: row.priceCents === null ? null : row.priceCents / 100,
             creators: row.creators,
@@ -1437,15 +1499,40 @@ export const Actions = {
                   channel: purchaseRecord.channel,
                   rating: purchaseRecord.rating,
                   note: purchaseRecord.note,
+                  grading_company: purchaseRecord.gradingCompany,
+                  grade: purchaseRecord.grade,
+                  cert_number: purchaseRecord.certNumber,
+                  signed_by: purchaseRecord.signedBy,
+                  signature_auth: purchaseRecord.signatureAuth,
+                  condition_grade: purchaseRecord.conditionGrade,
+                  storage_location: purchaseRecord.storageLocation,
+                  quantity: purchaseRecord.quantity,
+                  currency: purchaseRecord.currency,
+                  unpaid_price:
+                    purchaseRecord.unpaidPriceCents === null
+                      ? null
+                      : purchaseRecord.unpaidPriceCents / 100,
+                  expected_arrival_date: purchaseRecord.expectedArrivalDate,
+                  sale_status: purchaseRecord.saleStatus,
+                  sold_price:
+                    purchaseRecord.soldPriceCents === null
+                      ? null
+                      : purchaseRecord.soldPriceCents / 100,
+                  sold_currency: purchaseRecord.soldCurrency,
+                  seller: purchaseRecord.seller,
                   updated_at: purchaseRecord.updatedAt.toISOString(),
                 }
               : null,
             source_name: row.sourceName,
             source_url: row.sourceUrl,
-            buzz_score: row.buzzScore,
-            buzz_label: row.buzzScore === null ? null : buzzLabel(row.buzzScore),
-            buzz_basis: row.buzzBasis,
-            buzz_checked_at: row.buzzCheckedAt,
+            buzz_score: buzzCurrent ? row.buzzScore : null,
+            buzz_label:
+              buzzCurrent && row.buzzScore !== null
+                ? buzzLabel(row.buzzScore)
+                : null,
+            buzz_basis: buzzCurrent ? row.buzzBasis : null,
+            buzz_checked_at: buzzCurrent ? row.buzzCheckedAt : null,
+            buzz_criteria_version: row.buzzCriteriaVersion,
             appreciation_score: dimensions ? row.appreciationScore : null,
             appreciation_label:
               dimensions && row.appreciationScore !== null
@@ -1455,6 +1542,7 @@ export const Actions = {
             appreciation_checked_at: dimensions
               ? row.appreciationCheckedAt
               : null,
+            appreciation_criteria_version: row.appreciationCriteriaVersion,
             appreciation_dimensions: dimensions
               ? {
                   topic_buzz: dimensions.topicBuzz,
@@ -1660,7 +1748,7 @@ export const Actions = {
 
   set_purchase_record: defineAction({
     description:
-      "Updates the purchase ledger / reading status for one release（已收藏的购买台账）: stage = ordered（待到货）| arrived（已到货）| reading（在读）| read（已读完）, purchased_at YYYY-MM-DD, price USD, channel, rating 1–5, note. Omitted fields keep their value; pass null to clear an optional field. Does not change purchased marks or recommendation 想看/看过. Idempotent on book title.",
+      "Updates the purchase ledger / reading status for one release（已收藏的购买台账）: stage = ordered（待到货）| arrived（已到货）| reading（在读）| read（已读完）, purchased_at YYYY-MM-DD, price in currency (USD/CNY/HKD/JPY/EUR, default USD), channel, rating 1–5（个人评分）, note. Optional collectible details: grading_company CGC/CBCS/PGX + grade 0.5–10 + cert_number（评级三项要么全填、要么全空）, signed_by + signature_auth SS/COA/未认证（签名两项要么全填、要么全空）, condition_grade NM…PR, storage_location, quantity ≥1（default 1）. Omitted fields keep their value; pass null to clear an optional field. Does not change purchased marks or recommendation 想看/看过. Idempotent on book title.",
     request: z.object({
       title: z.string().trim().min(1).max(300),
       release_date: z
@@ -1676,6 +1764,25 @@ export const Actions = {
       stage: z.enum(["ordered", "arrived", "reading", "read"]).optional(),
       rating: z.number().int().min(1).max(5).nullable().optional(),
       note: z.string().trim().max(500).nullable().optional(),
+      currency: purchaseCurrencyInput.optional(),
+      grading_company: purchaseGradingCompanyInput.nullable().optional(),
+      grade: z.number().min(0.5).max(10).nullable().optional(),
+      cert_number: z.string().trim().max(60).nullable().optional(),
+      signed_by: z.string().trim().max(200).nullable().optional(),
+      signature_auth: purchaseSignatureAuthInput.nullable().optional(),
+      condition_grade: purchaseConditionGradeInput.nullable().optional(),
+      storage_location: z.string().trim().max(100).nullable().optional(),
+      quantity: z.number().int().min(1).max(999).nullable().optional(),
+      unpaid_price: z.number().min(0).max(100000).nullable().optional(),
+      expected_arrival_date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "expected_arrival_date 必须是 YYYY-MM-DD")
+        .nullable()
+        .optional(),
+      sale_status: z.enum(["holding", "for_sale", "sold"]).optional(),
+      sold_price: z.number().min(0).max(100000).nullable().optional(),
+      sold_currency: purchaseCurrencyInput.optional(),
+      seller: z.string().trim().max(100).nullable().optional(),
     }),
     response: z.object({
       ok: z.boolean(),
@@ -1716,6 +1823,69 @@ export const Actions = {
         args.rating !== undefined ? args.rating : (current?.rating ?? null);
       const note =
         args.note !== undefined ? args.note : (current?.note ?? null);
+      const gradingCompany =
+        args.grading_company !== undefined
+          ? args.grading_company
+          : (current?.gradingCompany ?? null);
+      const grade =
+        args.grade !== undefined ? args.grade : (current?.grade ?? null);
+      const certNumber =
+        args.cert_number !== undefined
+          ? args.cert_number
+          : (current?.certNumber ?? null);
+      const signedBy =
+        args.signed_by !== undefined
+          ? args.signed_by
+          : (current?.signedBy ?? null);
+      const signatureAuth =
+        args.signature_auth !== undefined
+          ? args.signature_auth
+          : (current?.signatureAuth ?? null);
+      const conditionGrade =
+        args.condition_grade !== undefined
+          ? args.condition_grade
+          : (current?.conditionGrade ?? null);
+      const storageLocation =
+        args.storage_location !== undefined
+          ? args.storage_location
+          : (current?.storageLocation ?? null);
+      const quantity =
+        args.quantity !== undefined
+          ? (args.quantity ?? 1)
+          : (current?.quantity ?? 1);
+      const currency = args.currency ?? current?.currency ?? "USD";
+      const unpaidPriceCents =
+        args.unpaid_price !== undefined
+          ? args.unpaid_price === null
+            ? null
+            : Math.round(args.unpaid_price * 100)
+          : (current?.unpaidPriceCents ?? null);
+      const expectedArrivalDate =
+        args.expected_arrival_date !== undefined
+          ? args.expected_arrival_date
+          : (current?.expectedArrivalDate ?? null);
+      const saleStatus = args.sale_status ?? current?.saleStatus ?? "holding";
+      const soldPriceCents =
+        args.sold_price !== undefined
+          ? args.sold_price === null
+            ? null
+            : Math.round(args.sold_price * 100)
+          : (current?.soldPriceCents ?? null);
+      const soldCurrency = args.sold_currency ?? current?.soldCurrency ?? "USD";
+      const seller =
+        args.seller !== undefined ? args.seller : (current?.seller ?? null);
+      if (
+        (gradingCompany !== null || grade !== null || certNumber !== null) &&
+        (gradingCompany === null || grade === null || certNumber === null)
+      ) {
+        throw new Error("评级要同时填写机构、分数和证书号，三项都留空表示未评级。");
+      }
+      if (
+        (signedBy !== null || signatureAuth !== null) &&
+        (signedBy === null || signatureAuth === null)
+      ) {
+        throw new Error("签名要同时填写签名人和认证方式，两项都留空表示无签名。");
+      }
       const updatedAt = new Date();
       await db
         .insert(schema.purchaseRecords)
@@ -1729,6 +1899,21 @@ export const Actions = {
           stage,
           rating,
           note,
+          gradingCompany,
+          grade,
+          certNumber,
+          signedBy,
+          signatureAuth,
+          conditionGrade,
+          storageLocation,
+          quantity,
+          currency,
+          unpaidPriceCents,
+          expectedArrivalDate,
+          saleStatus,
+          soldPriceCents,
+          soldCurrency,
+          seller,
           updatedAt,
         })
         .onConflictDoUpdate({
@@ -1742,6 +1927,21 @@ export const Actions = {
             stage,
             rating,
             note,
+            gradingCompany,
+            grade,
+            certNumber,
+            signedBy,
+            signatureAuth,
+            conditionGrade,
+            storageLocation,
+            quantity,
+            currency,
+            unpaidPriceCents,
+            expectedArrivalDate,
+            saleStatus,
+            soldPriceCents,
+            soldCurrency,
+            seller,
             updatedAt,
           },
         });
@@ -2611,11 +2811,14 @@ async function upsertRelease(
       sql`lower(${schema.releases.title}) = lower(${input.title}) AND ${schema.releases.releaseDate} = ${input.releaseDate}`,
     )
     .limit(1);
+  if (input.manual === true && existing) {
+    throw new Error("这本已经在日历或已收藏里了，直接在它的购买记录里改，别重复添加。");
+  }
   // 过期不保存：发售日已过就删掉，不留。唯一例外：已标想预定 +
   // 偏好画师变体的书发售后保留 7 天查二级价，这期间的更新
   // （评估写回等）不删条目。
   const today = todayInShanghai();
-  if (input.releaseDate < today) {
+  if (input.releaseDate < today && input.manual !== true) {
     let retained = false;
     if (existing) {
       const [markRows, purchaseRows, prefs] = await Promise.all([
@@ -2654,6 +2857,7 @@ async function upsertRelease(
   // 刷新欠账逻辑会再派多维度重评。
   const storedDimensions = currentDimensions(
     existing?.appreciationDimensions,
+    existing?.appreciationCriteriaVersion,
   );
   const appreciationDimensions =
     input.appreciationDimensions !== undefined
@@ -2685,6 +2889,14 @@ async function upsertRelease(
     // Omitting focDate keeps the stored cutoff; explicit null clears it.
     focDate:
       input.focDate !== undefined ? input.focDate : (existing?.focDate ?? null),
+    locgId:
+      input.locgId !== undefined ? input.locgId : (existing?.locgId ?? null),
+    edition:
+      input.edition !== undefined ? input.edition : (existing?.edition ?? null),
+    coverStatus:
+      input.coverStatus !== undefined
+        ? input.coverStatus
+        : (existing?.coverStatus ?? null),
     kind: input.kind ?? existing?.kind ?? "单刊",
     // Null price/creators/note mean "not provided" on update: keep the
     // stored values so partial updates (e.g. buzz-only) clear nothing.
@@ -2707,6 +2919,14 @@ async function upsertRelease(
       input.buzzCheckedAt !== undefined
         ? input.buzzCheckedAt
         : (existing?.buzzCheckedAt ?? null),
+    // 新写入的讨论度盖当前口径版本；没传分数时保留旧版本（旧口径
+    // 继续欠重查，不被一次书目更新洗白）。
+    buzzCriteriaVersion:
+      input.buzzScore !== undefined
+        ? input.buzzScore === null
+          ? null
+          : SCORE_CRITERIA_VERSION
+        : (existing?.buzzCriteriaVersion ?? null),
     // 多维度写入时总分以五维之和为准（拆解与总分永远一致）；
     // 只传总分的旧调用照常落总分、保留已有维度。
     appreciationScore:
@@ -2724,6 +2944,11 @@ async function upsertRelease(
         ? input.appreciationCheckedAt
         : (existing?.appreciationCheckedAt ?? null),
     appreciationDimensions,
+    appreciationCriteriaVersion:
+      input.appreciationDimensions != null ||
+      input.appreciationScore !== undefined
+        ? SCORE_CRITERIA_VERSION
+        : (existing?.appreciationCriteriaVersion ?? null),
     verifiedAt: input.verifiedAt ?? existing?.verifiedAt ?? null,
     coverCheckedAt: input.coverCheckedAt ?? existing?.coverCheckedAt ?? null,
     sourceName: input.sourceName,
@@ -2738,7 +2963,7 @@ async function upsertRelease(
           existing.artistPreference ||
           existing.seriesPreference),
   );
-  if (!hasAttribution && (!existing || hadAttribution)) {
+  if (!hasAttribution && (!existing || hadAttribution) && input.manual !== true) {
     // 新条目必须至少挂一个偏好。已有但三条归属全空的遗留种子行
     // （例如 Dark Knights of Steel II #6）允许只补封面/价格的更新，
     // 不会因为 add_release 的归属校验而永远补不上图；试图把已有
@@ -2845,6 +3070,9 @@ async function writeReleaseItem(
     artistPreference: args.artist_preference,
     seriesPreference: args.series_preference,
     releaseDate: args.release_date,
+    locgId: args.locg_id,
+    edition: args.edition,
+    coverStatus: args.cover_status,
     focDate: args.foc_date,
     kind: args.kind,
     priceCents:
@@ -2870,10 +3098,11 @@ async function writeReleaseItem(
           seriesHeat: args.appreciation_dimensions.series_heat,
         }
       : undefined,
-    ...(bibliographic ? { verifiedAt: today } : {}),
-    ...(hasRealVariants ? { coverCheckedAt: today } : {}),
+    ...(bibliographic && args.manual !== true ? { verifiedAt: today } : {}),
+    ...(hasRealVariants && args.manual !== true ? { coverCheckedAt: today } : {}),
     sourceName: args.source_name,
     sourceUrl: args.source_url,
+    manual: args.manual === true,
   });
 }
 
@@ -3296,7 +3525,13 @@ function appreciationDue(
     days(row.releaseDate) <= 14;
   const near = focSoon || releaseSoon;
   // 旧口径评估（旧维度键/只有总分/单张小标无版本号）一律欠重评。
-  if (currentDimensions(row.appreciationDimensions) === null) return true;
+  if (
+    currentDimensions(
+      row.appreciationDimensions,
+      row.appreciationCriteriaVersion,
+    ) === null
+  )
+    return true;
   if (
     (row.variants ?? []).some(
       (variant) => currentVariantAppreciation(variant) === null,
@@ -3382,13 +3617,11 @@ function computeAppreciationStatus(
 }
 
 // preloaded: refreshCalendar 已经查过同一批表（releases/marks/
-// 状态/偏好），直接传进来，不再重查 8 次 select（loadPreferences
-// 本身 4 次）。独立调用 refresh_appreciation 时不传、自己查。
+// 状态），直接传进来，不再重查。评分只看市场，不依赖偏好。
 interface AppreciationPreload {
   rows: ReleaseRow[];
   markRows: MarkRow[];
   state: AppreciationStateRow | undefined;
-  prefs: Preferences;
 }
 
 async function refreshAppreciation(
@@ -3406,18 +3639,16 @@ async function refreshAppreciation(
 }> {
   const db = ctx.db<typeof schema>();
   const today = todayInShanghai();
-  const [rows, markRows, stateRows, prefs] = preloaded
+  const [rows, markRows, stateRows] = preloaded
     ? [
         preloaded.rows,
         preloaded.markRows,
         preloaded.state ? [preloaded.state] : [],
-        preloaded.prefs,
       ]
     : await Promise.all([
         db.select().from(schema.releases),
         db.select().from(schema.variantPreorderMarks),
         db.select().from(schema.appreciationRefreshState),
-        loadPreferences(ctx),
       ]);
   const markedTitleKeys = new Set(markRows.map((mark) => mark.titleKey));
   const upcoming = rows.filter((row) => row.releaseDate >= today);
@@ -3471,7 +3702,7 @@ async function refreshAppreciation(
   const batch = dueRows.slice(0, APPRECIATION_BATCH_MAX);
   const titles = batch.map((row) => row.title);
   const result = await ctx.agent.spawnTask(
-    appreciationFastMessage(batch, markRows, prefs.artists, today),
+    appreciationFastMessage(batch, markRows, today),
     {
       expectsAction: "finish_appreciation_refresh",
       dedupeKey: "appreciation-refresh",
@@ -3515,7 +3746,6 @@ async function refreshAppreciation(
 function appreciationFastMessage(
   batch: ReleaseRow[],
   markRows: (typeof schema.variantPreorderMarks.$inferSelect)[],
-  preferredArtists: string[],
   today: string,
 ): string {
   const markedVariantsByTitle = new Map<string, string[]>();
@@ -3527,6 +3757,12 @@ function appreciationFastMessage(
   const books = batch.map((row, index) => {
     const marked =
       markedVariantsByTitle.get(row.title.trim().toLowerCase()) ?? [];
+    const buzz =
+      row.buzzScore === null
+        ? "未查"
+        : !isCurrentCriteria(row.buzzCriteriaVersion)
+          ? "旧口径待重查（旧分作废，不要参考）"
+          : `${row.buzzScore}（${row.buzzBasis ?? ""}，查于 ${row.buzzCheckedAt ?? "未知"}）`;
     const variants = (row.variants ?? [])
       .map(
         (variant) =>
@@ -3536,19 +3772,19 @@ function appreciationFastMessage(
     return [
       `${index + 1}. ${row.title}（发售 ${row.releaseDate}，FOC ${row.focDate ?? "未公布"}，${row.kind}${row.character ? `，${row.character}` : ""}${row.seriesPreference ? `，系列 ${row.seriesPreference}` : ""}）`,
       `   creators=${row.creators ?? "未公布"} note=${row.note ?? "无"}`,
-      `   buzz=${row.buzzScore === null ? "未查" : `${row.buzzScore}（${row.buzzBasis ?? ""}，查于 ${row.buzzCheckedAt ?? "未知"}）`}`,
+      `   buzz=${buzz}`,
       `   variants=${variants || "暂无变体数据"}${marked.length > 0 ? ` ★已标想预定：${marked.join("、")}` : ""}`,
     ].join("\n");
   });
   return [
     `为漫画推荐墙（slug: man-hua-tui-jian-qiang）快速评估升值空间预测。今天 ${today}（Asia/Shanghai）。静默完成，不给用户发消息。`,
     "",
-    `只评下面 ${batch.length} 本（已标想预定在前 + 店里周日实际截止 14 天内未截止）。数据全在下面：不许上网深搜/查社媒/打开来源页，用已有字段判断，缺证据给低分并在 basis 注明「快速评估，未查到…」。目标几分钟评完。偏好画师（封面画师维加权）：${preferredArtists.join("、") || "无"}。`,
+    `只评下面 ${batch.length} 本（已标想预定在前 + 店里周日实际截止 14 天内未截止）。数据全在下面：不许上网深搜/查社媒/打开来源页，用已有字段判断，缺证据给低分并在 basis 注明「快速评估，未查到…」。目标几分钟评完。升值潜力和讨论度只看市场本身，不考虑用户偏好：偏好角色/画师/系列不加分，basis 不许拿「是用户偏好」当理由；偏好只决定选书范围、标记展示和评估先后。另可先用 python scripts/appreciation_rules.py 做规则初筛，只作对照，不得照抄默认分或替代带依据的最终分。`,
     "",
     "待评书单：",
     ...books,
     "",
-    "计分（五维各 0-20，总分服务端按五维之和落库；激励比例/箔面工艺不计分，basis 不许拿比例当理由；绝不编印量/价格/销量，不承诺升值）：①topic_buzz 话题讨论——用给定 buzz 折算（80+→17-20、60→14、40→10、20→6、0→0-2；未查→0-4 注明），basis 引 buzz 依据；②cover_artist 封面画师——按变体画师人气/粉丝盘，偏好画师主封面或重要变体加权，二级市场表现只写确知的；③cover_art 画面本身——据 note 画面描述/变体题材/画师风格判构图/姿态/出圈潜力/名场面复刻，note 没描述画面给 ≤12 并注明「快速评估，未逐张看图」；④key_issue 关键性——只认期号与 note 写明的首登场/起源/大事件/里程碑号（#1/#100…），普通期号 0-4；⑤series_heat 系列/角色热度——热门 15-20、普通连载 7-11、冷门 0-5。每维 basis 一句写具体依据；appreciation_basis 一句写主要驱动。",
+    "计分（五维各 0-20，总分服务端按五维之和落库；激励比例/箔面工艺不计分，basis 不许拿比例当理由；绝不编印量/价格/销量，不承诺升值）：①topic_buzz 话题讨论——用给定 buzz 折算（80+→17-20、60→14、40→10、20→6、0→0-2；未查→0-4 注明），basis 引 buzz 依据；②cover_artist 封面画师——只按市场热度评（变体画师人气/粉丝盘、二级市场表现，只写确知的），是不是用户偏好画师、是不是主封面都不加分；③cover_art 画面本身——据 note 画面描述/变体题材/画师风格判构图/姿态/出圈潜力/名场面复刻，note 没描述画面给 ≤12 并注明「快速评估，未逐张看图」；④key_issue 关键性——只认期号与 note 写明的首登场/起源/大事件/里程碑号（#1/#100…），普通期号 0-4；⑤series_heat 系列/角色热度——热门 15-20、普通连载 7-11、冷门 0-5。每维 basis 一句写具体依据；appreciation_basis 一句写主要驱动。",
     "",
     "单张变体：每张给 appreciation_score 0-100（封面画师 0-40 + 画面 0-35 + 话题 0-25）+ 一句 basis；已标变体必给。没变体数据的书只评整本。",
     "",
@@ -3732,7 +3968,6 @@ async function refreshCalendar(
         rows: kept,
         markRows,
         state: appreciationStateRows[0],
-        prefs,
       }).catch(() => null),
       (async (): Promise<boolean> => {
         if (secondaryDue.length === 0) return false;
@@ -4076,7 +4311,17 @@ function calendarBackfillMessage(args: {
       const variantNames = (row.variants ?? [])
         .map((variant) => variant.name)
         .join("、");
-      return `- ${row.title}（${row.publisherLabel}，发售 ${row.releaseDate}，FOC ${row.focDate ?? "未公布"}，店里截止 ${deadline ?? "未公布"}${attribution ? `，${attribution}` : ""}，已有变体：${variantNames || "无记录"}，讨论度${row.buzzCheckedAt === today ? "今天已查" : row.buzzCheckedAt ? `查于 ${row.buzzCheckedAt}` : "未查"}）${row.sourceUrl}`;
+      const buzzState =
+        row.buzzScore === null
+          ? "未查"
+          : !isCurrentCriteria(row.buzzCriteriaVersion)
+            ? "旧口径待重查（旧分作废，不要参考）"
+            : row.buzzCheckedAt === today
+              ? "今天已查"
+              : row.buzzCheckedAt
+                ? `查于 ${row.buzzCheckedAt}`
+                : "已查日期未知";
+      return `- ${row.title}（${row.publisherLabel}，发售 ${row.releaseDate}，FOC ${row.focDate ?? "未公布"}，店里截止 ${deadline ?? "未公布"}${attribution ? `，${attribution}` : ""}，已有变体：${variantNames || "无记录"}，讨论度${buzzState}）${row.sourceUrl}`;
     })
     .join("\n");
   const debtList = coverDebt
@@ -4133,7 +4378,7 @@ function calendarBackfillMessage(args: {
     "",
     "写入：用 add_releases 批量写回（用 DSH 工具 manhua_wall_action，name 传 action 名、args 传参），每查完约 8 本写一批，不要逐本调用。每条：title 带期号、publisher、归属字段（至少一种；窗口书照抄清单归属）、release_date、foc_date（如核实到）、kind、price/creators/note（如有）、source_name、source_url（实际查的页面）、variants（name/artist/price/kind + cover_base64；本地图可用本机 Node createRuntime 读入 base64；只写核实到的，已公布图片的变体必须带图）。同名同发售日幂等更新，照常写。failed 里的条目单独重试一次，还失败跳过。",
     "",
-    "讨论度 buzz（只查上面标注范围）：近 14 天，论坛+社媒都查（Reddit r/comicbooks、X/Threads、新闻站、播客）。计分：专门帖子/文章/视频/播客数量占 50（0=0、1=15、2-3=30、4-6=40、7+=50，只算查到的）+互动 30（几乎没 0-10、几十评论 15-20、几百+ 25-30）+事件驱动 20（影视/大事件/创作者新闻 10-20，无=0），封顶 100。buzz_basis 写具体内容+日期，查不到老实低分写「近两周没查到明显讨论」，buzz_checked_at 填今天。随该书条目一起写回（带上 foc_date 和归属），不要为 buzz 单独发一次调用。",
+    "讨论度 buzz（只查上面标注范围）：先在漫画墙项目根目录运行 `python scripts/buzz_counter.py \"书名1\" \"书名2\"`（只传本次要查的书），拿近 14 天 Google News 新闻条数、quantity_score_of_50（数量分满分 50）和证据清单。脚本只做数量预检：相关性必须由你复核，脚本 error 或没查到就按未查到写，不编条数；不要再逐本用 web_search 数新闻，也不要为这些书另开一轮社媒深挖。在证据清单上补互动分 0-30（几乎没 0-10，几十评论 15-20，几百+ 25-30）和事件驱动分 0-20（影视/大事件/创作者新闻 10-20，无=0），总分封顶 100；脚本数量分 + 互动 + 事件。buzz_basis 写具体内容+日期，查不到老实写「近两周没查到明显讨论」，buzz_checked_at 填今天。随该书条目一起写回（带上 foc_date 和归属），不要为 buzz 单独发一次调用。",
     "",
     hasNewPrefs
       ? "收尾：调用 finish_calendar_refresh，characters_checked/artists_checked/series_checked 传①查过的名字（没查到书的也传；窗口/欠账书名不要混进来），verified_titles 传②里查过但没变化的书名，cover_checked_titles 传③里查过仍没图的书名（没有就传空数组）。"
@@ -4468,6 +4713,9 @@ async function upsertRecommendation(
           : {}),
         ...(input.artStyle ? { artStyle: input.artStyle } : {}),
         ...(input.artist ? { artist: input.artist } : {}),
+        ...(input.highlightTags && input.highlightTags.length > 0
+          ? { highlightTags: input.highlightTags }
+          : {}),
         ...(input.previewItems && input.previewItems.length > 0
           ? { previewItems: input.previewItems }
           : {}),
@@ -4502,6 +4750,7 @@ async function upsertRecommendation(
       characters: input.characters ?? [],
       artStyle: input.artStyle ?? null,
       artist: input.artist ?? null,
+      highlightTags: input.highlightTags ?? [],
       previewItems: input.previewItems ?? [],
       buzzScore: input.buzzScore ?? null,
       buzzBasis: input.buzzBasis ?? null,
@@ -4583,12 +4832,24 @@ function appreciationDimensionsTotal(
   );
 }
 
-// 评估口径版本：v2 = 激励比例不计分（话题/画师/画面/关键性/系列
-// 热度）。旧口径数据（旧维度键、单张小标无版本号）不展示、判欠账
-// 重评，避免比例计过分的旧分继续误导预定决策。
-const APPRECIATION_CRITERIA_VERSION = 2;
+// 评分口径版本（升值/讨论度共用）：v2 = 激励比例不计分；v3 =
+// 只看市场本身、不考虑用户偏好（偏好只影响选书、标记和评估先后）。
+// 旧版本或版本为空的分数不展示、判欠账重评，避免旧偏好加权分继续
+// 误导决策。以后口径再变只升这个常量。
+const SCORE_CRITERIA_VERSION = 3;
+const APPRECIATION_CRITERIA_VERSION = SCORE_CRITERIA_VERSION;
 
-function currentDimensions(raw: unknown): AppreciationDimensions | null {
+function isCurrentCriteria(version: number | null | undefined): boolean {
+  return (version ?? 0) >= SCORE_CRITERIA_VERSION;
+}
+
+function currentDimensions(
+  raw: unknown,
+  criteriaVersion?: number | null,
+): AppreciationDimensions | null {
+  if (criteriaVersion !== undefined && !isCurrentCriteria(criteriaVersion)) {
+    return null;
+  }
   if (raw === null || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   const keys = [
@@ -4703,4 +4964,3 @@ function sniffImageType(bytes: Uint8Array): string | undefined {
 
 // Referenced so the row type stays part of the module contract.
 export type { RecommendationRow };
-

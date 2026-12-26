@@ -1,5 +1,84 @@
 # Changelog
 
+## 1.10.0 — 2026-12-26（本地更新，未发布）
+
+- 分发修复：三条 AI 调度的 prompt 改为相对路径（当前 cwd=插件根目录），`cwd` 动态用 PACKAGE_ROOT；去掉写死的本机绝对路径。
+- 打包修复：`files` 现在带上三份运行 runbook、`scripts/reminders.mjs` / `weekly-report-candidates.mjs` / `data-quality.mjs` / `_runtime-paths.mjs`、`client/src/release-window.ts` 和 CHANGELOG。
+- 新装 AI 调度默认 paused：插件首次注册三条任务但不激活；去 DSH 自动化任务页手动启用后，插件卸载/重载会记住选择（dataDir 的 `ai-schedules-optin.json`）。已有全开的用户重载后仍为 active。
+- 三个 Node helper 改用动态 dataDir：`MANHUA_WALL_DATA_DIR` → `$DSH_HOME/man-hua-wall` → `~/.dsh/man-hua-wall`，packageRoot 从脚本位置推导。
+- README 补充 Node 在 PATH、Python+Pillow 依赖、AI 调度默认暂停与开启方式。
+
+## 1.9.0 — 2026-12-26（本地更新，未发布）
+
+- Cross-tab global search: one header search box over 推荐墙 / 中城降价 / 近期热炒 / 新刊 / 已收藏 (top 4 each); queries fetch their tabs on demand; 推荐墙 hits open the detail.
+- Header 「本周处理」 row: 本周截止 / 已标想订 / 预定中 / 待付, clickable to the relevant tab. Added 「复制想订清单」 next to the preorder batch image, and 「导出全部 JSON」 (pulls all five read lists into one download).
+- Collection advances: unpaid_price, expected_arrival_date, sale_status (holding/for_sale/sold), sold_price + sold_currency, seller; editable in the purchase-record form and returned by list_releases. Series groups show a rough issue-based 集齐 progress.
+- Release metadata: locg_id, edition, cover_status (covered/pending/unpublished) stored, returned; manual collection form can entry them.
+- Recommendation highlight_tags (故事好/画得好/点子新): add_recommendation accepts, list returns, recommendation detail shows and 推荐墙 filters by one highlight.
+- Migration 0026 adds all the above columns. NOT yet implemented in this round: Midtown price-history sparkline / product-page price check / GN discount area; a complete cover_status editing+display workflow for existing releases.
+
+## 1.8.0 — 2026-12-26（本地更新，未发布）
+
+- Share cards: canvas-generated single-book cards with preview, download, copy
+  image and system share for recommendation details, release details and
+  collected releases (cover, title, meta, current scores, reason).
+- Preorder batch image: calendar generates a shareable collage/list of the
+  earliest marked variants (cover collage, variant list, estimated total and
+  unpriced note), using the existing `want_preorder` marks.
+- Manual collection add: 「已收藏」 has a 「＋ 手动添加」 form (title, publisher,
+  release date, variant, artist, purchase price/currency/channel/date, optional
+  cover file). Uses `add_release(manual:true)` → `set_variant_purchased` →
+  `set_purchase_record`.
+- `add_release` accepts optional `manual: true`: preserves past-dated items and
+  exempts manual entries from the preference-attribution requirement; normal
+  adds are unchanged. Added regression for manual old item + past without flag.
+- Purchase form: grading and signature are now opt-in checkboxes. Their inputs
+  only render when checked; saving with a box unchecked sends null for the whole
+  group and clears stored values (explicit-null backend regression added).
+- Added missing share button theme tokens (`--control-border`, `--overlay`) for
+  light/dark.
+
+## 1.7.0 — 2026-12-26（本地更新，未发布）
+
+- Purchase ledger gains optional collectible details: grading company / grade /
+  certificate number, signer / signature authentication, raw condition grade,
+  storage location, quantity, and purchase currency (USD/CNY/HKD/JPY/EUR).
+- Additive migration `0024_add_purchase_details.sql` keeps existing ledgers:
+  `quantity = 1`, `currency = USD`, other new fields empty.
+- `set_purchase_record` validates grading and signature groups as all-or-nothing,
+  returns the new fields from `list_releases`, and the collection form/summary
+  edits and totals them per currency without conversion.
+- Backend regression checks cover defaults, new-field round trip, omission
+  preservation, and incomplete grading rejection.
+- Score criteria moved to v3 (market-only): release buzz and top-level
+  appreciation carry `buzz_criteria_version` / `appreciation_criteria_version`
+  and must be stamped as version 3 to be visible; variant appreciation already
+  uses a per-variant version. Older or versionless scores are hidden and remain
+  in the normal appreciation re-evaluation queue. Adding or updating a release
+  without a new score does not make an old score current.
+- The appreciation fast-assessment prompt no longer passes or weights preferred
+  artists; both scoring prompts state that preferences do not affect scores.
+  Migration `0025_add_score_criteria_versions.sql` adds the two nullable columns
+  (existing score data is kept but hidden until re-evaluated).
+- Adopted the Muse hybrid script/AI split: added `scripts/buzz_counter.py`
+  (14-day Google News count, quantity points and evidence only) and
+  `scripts/appreciation_rules.py` (deterministic reference scoring; file or
+  stdin input). Both are optional helpers and never write to the wall.
+- The generated calendar-refresh prompt and runbooks now tell the agent to run
+  the count script first instead of asking AI to count news via repeated
+  searches. Daily recommendation candidates are only checked after the seeded
+  pick; the fast-assessment prompt keeps its existing no-search constraint.
+- UI refreshed from the current Muse UI reference (adapted to DSH, not copied):
+  「已收藏」 is promoted from a sub-view to the fifth top-level tab; the header
+  has a compact three-state appearance button; the header shows the plugin
+  version (v1.7.0); the footer has an expandable DSH-specific AI token estimate.
+- Token estimate footer (display only, no request/database): daily recommendation
+  3–6万 ×7 (21–42) + daily 09:15 window/buzz/appreciation 3–7万 ×7 (21–49) +
+  weekly report 0.1–0.3万 = about 42–91万 token/week, about 180–390万/month at
+  4.3 weeks; scripts (covers/Midtown/page refresh) 0; manual AI research is
+  on-demand and excluded. It explicitly says these are estimates for when the
+  currently paused DSH schedules are resumed, not a measured bill.
+
 ## 1.6.0
 
 Neutral, empty-first release for GitHub.

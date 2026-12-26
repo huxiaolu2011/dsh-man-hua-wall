@@ -1,8 +1,14 @@
-﻿import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "./shim";
 import { api, type ApiResponse } from "./api";
-import { useMhwTheme } from "./theme";
+import { THEME_LABELS, useMhwTheme } from "./theme";
+import {
+  ShareCardButton,
+  ShareListButton,
+  type ShareCardData,
+  type ShareListData,
+} from "./shareCard";
 import {
   CALENDAR_WINDOW_DAYS,
   daysBetween,
@@ -44,6 +50,125 @@ type SeriesKeyIssue = SeriesKeyData["items"][number];
 // 第五个 Tab「已收藏」和「新刊日历」共用 releases 数据：日历只放
 // 还能预定的刊，已截止的想订阅书留在收藏里。
 type AppTab = "wall" | "deals" | "hot" | "releases" | "favorites";
+
+// AI token 预计消耗：DSH 版量级估算，不是实测账单，也不发请求/写数据库。
+// 每日推荐 3–6 万 × 7 = 21–42；每日 09:15 窗口/讨论度/升值 3–7 万 × 7 =
+// 21–49；周报 0.1–0.3 万 × 1。合计 42.1–91.3 万/周，约 42–91 万/周；
+// 每月按 4.3 周约 180–390 万。中城/封面欠账/页面刷新是脚本或只读，0。
+// 三条 DSH 调度当前暂停，恢复后才会按这个量级消耗。
+const TOKEN_ESTIMATE_ROWS: {
+  task: string;
+  frequency: string;
+  perRun: string;
+  perWeek: string;
+}[] = [
+  { task: "每日推荐", frequency: "每天 08:22", perRun: "3–6 万", perWeek: "21–42 万" },
+  {
+    task: "窗口 / 讨论度 / 升值",
+    frequency: "每天 09:15",
+    perRun: "3–7 万",
+    perWeek: "21–49 万",
+  },
+  { task: "周四选书周报", frequency: "周四 14:32", perRun: "0.1–0.3 万", perWeek: "0.1–0.3 万" },
+  { task: "封面 / 中城 / 页面刷新", frequency: "脚本 / 按需", perRun: "0", perWeek: "0" },
+  { task: "手动 AI 调研", frequency: "按需", perRun: "0.5–2 万/次", perWeek: "不计入" },
+];
+
+function TokenEstimateFooter() {
+  const [open, setOpen] = useState(false);
+  return (
+    <footer className="mt-10 border-t border-[var(--line)] pt-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="ai-token-estimate"
+        aria-label={`AI 预计用量约 42 到 91 万 token 每周，按自动调度满周粗估；当前调度暂停时实际为 0。${open ? "收起" : "展开"}每项明细`}
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1.5 text-[13px] text-[var(--dim)] tabular-nums"
+      >
+        <span>AI 预计用量</span>
+        <span className="font-bold whitespace-nowrap text-[var(--text)]">
+          约 42–91 万 token/周
+        </span>
+        <span aria-hidden="true">· 满周估算 · 暂停时实际 0 {open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div
+          id="ai-token-estimate"
+          className="mb-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3"
+        >
+          <p className="text-sm font-black">每项估算（万 token）</p>
+          <div className="mt-2 overflow-x-auto">
+            <table
+              aria-label="AI token 预计消耗明细：任务、频率、单次估算、周估算"
+              className="w-full min-w-[430px] border-collapse text-[13px] tabular-nums"
+            >
+              <thead>
+                <tr className="border-b border-[var(--line)] text-left text-[var(--dim)]">
+                  <th scope="col" className="py-1.5 pr-1.5 font-bold">任务</th>
+                  <th scope="col" className="px-1.5 py-1.5 font-bold whitespace-nowrap">频率</th>
+                  <th scope="col" className="px-1.5 py-1.5 text-right font-bold whitespace-nowrap">单次</th>
+                  <th scope="col" className="py-1.5 pl-1.5 text-right font-bold whitespace-nowrap">周估算</th>
+                </tr>
+              </thead>
+              <tbody>
+                {TOKEN_ESTIMATE_ROWS.map((row) => (
+                  <tr key={row.task} className="border-b border-[var(--line)] last:border-b-0">
+                    <td className="py-2 pr-1.5 font-bold">{row.task}</td>
+                    <td className="px-1.5 py-2 whitespace-nowrap text-[var(--dim)]">{row.frequency}</td>
+                    <td className="px-1.5 py-2 text-right whitespace-nowrap">{row.perRun}</td>
+                    <td className="py-2 pl-1.5 text-right whitespace-nowrap">{row.perWeek}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-[var(--text)] font-black">
+                  <td className="py-2 pr-1.5">合计</td>
+                  <td className="px-1.5 py-2" aria-hidden="true">—</td>
+                  <td className="px-1.5 py-2 text-right" aria-hidden="true">—</td>
+                  <td className="py-2 pl-1.5 text-right whitespace-nowrap">42.1–91.3 万/周</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="mt-2 text-[13px] font-bold tabular-nums">折算每月约 180–390 万 token（按 4.3 周）</p>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--dim)]">
+            按三条 DSH 自动调度恢复后的满周粗估；目前调度仍暂停，所以这不是当前已发生的用量。讨论度查证、封面目检和推荐文案占大头；脚本化的封面 / 中城 / 页面刷新不耗 AI。手动 AI 调研按需另算，不计入周/月合计。量级估算，不是实测账单。
+          </p>
+        </div>
+      )}
+    </footer>
+  );
+}
+
+function CopyPreorderListButton({ items }: { items: ShareListData["items"] }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        const text = [
+          "漫画推荐墙 · 想订清单",
+          ...items.map(
+            (item, index) =>
+              `${index + 1}. ${item.title} — ${item.variantName}${item.artist ? `（${item.artist}）` : ""} · ${item.priceText}`,
+          ),
+        ].join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          setState("copied");
+        } catch {
+          setState("failed");
+        }
+        window.setTimeout(() => setState("idle"), 3000);
+      }}
+      aria-label={`复制想订清单，共 ${items.length} 个变体`}
+      className="min-h-11 rounded-full border border-[1.5px] border-[var(--control-border)] bg-[var(--chip)] px-4 text-sm font-bold whitespace-nowrap"
+    >
+      {state === "copied" ? "已复制" : state === "failed" ? "复制失败，再点一次" : "复制想订清单"}
+    </button>
+  );
+}
 
 // --- Last-session cache (stale-while-revalidate) -------------------------
 // Every open used to wait on the network before showing anything but a
@@ -277,6 +402,14 @@ function sanitizeReleases(raw: unknown): ReleasesData | null {
       series_preference:
         typeof item.series_preference === "string"
           ? item.series_preference
+          : null,
+      locg_id: typeof item.locg_id === "string" ? item.locg_id : null,
+      edition: typeof item.edition === "string" ? item.edition : null,
+      cover_status:
+        item.cover_status === "covered" ||
+        item.cover_status === "pending" ||
+        item.cover_status === "unpublished"
+          ? item.cover_status
           : null,
       // Caches written before 想预定 stars have no want_preorder.
       variants: Array.isArray(item.variants)
@@ -999,8 +1132,7 @@ export function App() {
   const theme = useMhwTheme();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AppTab>("wall");
-  // 新刊日历 / 已收藏合并成一个顶层 Tab；记住上次看的子视图。
-  const [lastIssueTab, setLastIssueTab] = useState<"releases" | "favorites">("releases");
+  const [globalQuery, setGlobalQuery] = useState("");
   // Tabs stay mounted once visited (hidden, not unmounted): rebuilding
   // the 70-card calendar DOM on every switch was the main tab-switch
   // jank, and unmounting also threw away each tab's filter/view state.
@@ -1011,7 +1143,6 @@ export function App() {
     setVisited((prev) =>
       prev.has(next) ? prev : new Set(prev).add(next),
     );
-    if (next === "releases" || next === "favorites") setLastIssueTab(next);
     setTab(next);
   }, []);
   const openCalendarTab = useCallback(() => openTab("releases"), [openTab]);
@@ -1033,7 +1164,7 @@ export function App() {
     queryKey: ["midtown-deals"],
     refetchOnWindowFocus: false,
     queryFn: () => api.list_midtown_deals({}),
-    enabled: tab === "deals",
+    enabled: tab === "deals" || globalQuery.trim().length > 0,
     initialData: () => readCache("deals", sanitizeDeals),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 60_000,
@@ -1042,7 +1173,7 @@ export function App() {
     queryKey: ["hot-comics"],
     refetchOnWindowFocus: false,
     queryFn: () => api.list_hot_comics({}),
-    enabled: tab === "hot",
+    enabled: tab === "hot" || globalQuery.trim().length > 0,
     initialData: () => readCache("hot", sanitizeHot),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 60_000,
@@ -1053,7 +1184,10 @@ export function App() {
     queryFn: () => api.list_releases({}),
     // 「已收藏」和日历共用同一份数据：已截止预定、从日历移除的书
     // 仍要留在收藏里。
-    enabled: tab === "releases" || tab === "favorites",
+    enabled:
+      tab === "releases" ||
+      tab === "favorites" ||
+      globalQuery.trim().length > 0,
     initialData: () => readCache("releases", sanitizeReleases),
     initialDataUpdatedAt: 0,
     staleTime: 5 * 60_000,
@@ -1115,6 +1249,21 @@ export function App() {
       queryFn: () => api.list_releases({}),
       staleTime: 5 * 60_000,
     });
+  // 首屏推荐墙画完后空闲预取新刊，让「新刊 / 已收藏」计数首次打开
+  // 就有数字。只拉一次、走本地 API，不耗 AI。
+  const warmedReleases = useRef(false);
+  useEffect(() => {
+    if (!wall.data || warmedReleases.current) return;
+    const timer = window.setTimeout(() => {
+      warmedReleases.current = true;
+      void queryClient.prefetchQuery({
+        queryKey: ["releases"],
+        queryFn: () => api.list_releases({}),
+        staleTime: 5 * 60_000,
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [wall.data, queryClient]);
   // Stable retry callbacks so the memoized tab components below don't
   // re-render on every App state change (notices, refresh spinner…).
   const retryDeals = useCallback(() => void deals.refetch(), [deals.refetch]);
@@ -1131,6 +1280,7 @@ export function App() {
   const [wallQuery, setWallQuery] = useState("");
   const wallSearchRef = useRef<HTMLInputElement>(null);
   const [wallPrefOnly, setWallPrefOnly] = useState(false);
+  const [wallHighlight, setWallHighlight] = useState<string | null>(null);
   const [wallFilterOpen, setWallFilterOpen] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("latest");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -1319,7 +1469,8 @@ export function App() {
               (item.artist_preference !== null &&
                 favoriteArtists.has(item.artist_preference)) ||
               (item.series_preference !== null &&
-                favoriteSeries.has(item.series_preference))) &&
+                favoriteSeries.has(item.series_preference)) ||
+              crossArtistHits(item, favoriteArtists).length > 0) &&
           inCalendarWindow(item, "foc"),
       ).length
     : 0;
@@ -1355,7 +1506,11 @@ export function App() {
   );
   const wallFilterCount = filterCount(wallSel);
   const wallQueryText = wallQuery.trim().toLowerCase();
-  const wallHasFilter = wallPrefOnly || wallFilterCount > 0 || wallQueryText.length > 0;
+  const wallHasFilter =
+    wallPrefOnly ||
+    wallHighlight !== null ||
+    wallFilterCount > 0 ||
+    wallQueryText.length > 0;
   const filteredItems = useMemo(() => {
     const publishers = wallSel.publishers ?? [];
     const statuses = wallSel.statuses ?? [];
@@ -1384,6 +1539,12 @@ export function App() {
         return false;
       }
       if (
+        wallHighlight !== null &&
+        !(item.highlight_tags ?? []).includes(wallHighlight)
+      ) {
+        return false;
+      }
+      if (
         wallPrefOnly &&
         !item.characters.some((name) => favoriteCharacters.has(name)) &&
         !(item.artist !== null && favoriteArtists.has(item.artist))
@@ -1400,7 +1561,7 @@ export function App() {
       }
       return true;
     });
-  }, [items, wallSel, wallPrefOnly, favoriteCharacters, favoriteArtists, wallQueryText]);
+  }, [items, wallSel, wallPrefOnly, wallHighlight, favoriteCharacters, favoriteArtists, wallQueryText]);
 
   const sortedItems = useMemo(() => {
     if (sortMode !== "buzz") return filteredItems;
@@ -1409,6 +1570,142 @@ export function App() {
       (a, b) => (b.buzz_score ?? -1) - (a.buzz_score ?? -1),
     );
   }, [filteredItems, sortMode]);
+
+  const globalQueryText = globalQuery.trim().toLowerCase();
+  const globalGroups = useMemo(() => {
+    if (!globalQueryText) return [];
+    const hit = (...values: (string | null | undefined)[]) =>
+      values.some((value) => (value ?? "").toLowerCase().includes(globalQueryText));
+    const groups: {
+      label: string;
+      total: number;
+      hits: { key: string; label: string; note: string; onPick: () => void }[];
+    }[] = [
+      {
+        label: "推荐墙",
+        ...(() => {
+          const found = items.filter((item) =>
+            hit(item.title_zh, item.title_en, item.creators, item.characters.join(" "), item.artist, item.reason, item.synopsis),
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `wall-${item.id}`,
+              label: item.title_zh,
+              note: `${item.publisher} · ${item.title_en}`,
+              onPick: () => {
+                setSelectedId(item.id);
+                openTab("wall");
+                setGlobalQuery("");
+              },
+            })),
+          };
+        })(),
+      },
+      {
+        label: "中城降价",
+        ...(() => {
+          const found = (deals.data?.deals ?? []).filter((deal) =>
+            hit(deal.title, deal.publisher_label),
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((deal) => ({
+              key: `deal-${deal.id}`,
+              label: deal.title,
+              note: `${deal.publisher_label} · -${deal.discount_percent}%`,
+              onPick: () => {
+                openTab("deals");
+                setGlobalQuery("");
+              },
+            })),
+          };
+        })(),
+      },
+      {
+        label: "近期热炒",
+        ...(() => {
+          const found = (hot.data?.items ?? []).filter((comic) => hit(comic.title));
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((comic) => ({
+              key: `hot-${comic.id}`,
+              label: comic.title,
+              note: "近期热炒 · 只展示",
+              onPick: () => {
+                openTab("hot");
+                setGlobalQuery("");
+              },
+            })),
+          };
+        })(),
+      },
+      {
+        label: "新刊",
+        ...(() => {
+          const found = (releases.data?.items ?? []).filter((item) =>
+            hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators),
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `release-${item.id}`,
+              label: item.title,
+              note: `${item.publisher_label} · ${item.release_date}`,
+              onPick: () => {
+                openTab(purchasedCount(item) > 0 ? "favorites" : "releases");
+                setGlobalQuery("");
+              },
+            })),
+          };
+        })(),
+      },
+      {
+        label: "已收藏",
+        ...(() => {
+          const found = (releases.data?.items ?? []).filter(
+            (item) =>
+              purchasedCount(item) > 0 &&
+              hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators),
+          );
+          return {
+            total: found.length,
+            hits: found.slice(0, 4).map((item) => ({
+              key: `fav-${item.id}`,
+              label: item.title,
+              note: `已收藏 · ${purchasedVariants(item).map((variant) => variant.name).join("、")}`,
+              onPick: () => {
+                openTab("favorites");
+                setGlobalQuery("");
+              },
+            })),
+          };
+        })(),
+      },
+    ];
+    return groups.filter((group) => group.total > 0);
+  }, [globalQueryText, items, deals.data, hot.data, releases.data, openTab]);
+
+  const headerWeekDue = releases.data
+    ? releases.data.items.filter((item) => {
+        const deadline = focDeadline(item.foc_date);
+        return (
+          deadline !== null &&
+          !isPreorderClosed(item) &&
+          daysBetween(todayLocal(), deadline) >= 0 &&
+          daysBetween(todayLocal(), deadline) <= daysToSunday()
+        );
+      }).length
+    : null;
+  const headerMarked = releases.data
+    ? releases.data.items.reduce((sum, item) => sum + preorderCount(item), 0)
+    : null;
+  const headerOrdered = releases.data
+    ? releases.data.items.filter((item) => item.purchase_record?.stage === "ordered").length
+    : null;
+  const headerUnpaid = releases.data
+    ? releases.data.items.filter((item) => (item.purchase_record?.unpaid_price ?? 0) > 0).length
+    : null;
 
   const setStatusMutate = setStatus.mutate;
   const toggleStatus = useCallback(
@@ -1519,6 +1816,44 @@ export function App() {
     refreshTimer.current = window.setTimeout(() => setRefreshNotice(""), 3000);
   };
 
+  // 导出全部数据 JSON：按需现拉五个只读列表，不写库、不调用 AI。
+  const exportAllJson = async () => {
+    setRefreshNotice("正在整理全部数据…");
+    try {
+      const [recs, dl, ht, rel, keys] = await Promise.all([
+        api.list_recommendations({}),
+        api.list_midtown_deals({}),
+        api.list_hot_comics({}),
+        api.list_releases({}),
+        api.list_series_key_issues({}),
+      ]);
+      const payload = {
+        exported_at: new Date().toISOString(),
+        recommendations: recs,
+        midtown_deals: dl,
+        hot_comics: ht,
+        releases: rel,
+        series_key_issues: keys,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = `manhua-wall-all-${todayLocal()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(href);
+      setRefreshNotice("已导出全部数据 JSON");
+    } catch {
+      setRefreshNotice("导出失败：有数据没拉到，再试一次。");
+    }
+    window.clearTimeout(refreshTimer.current);
+    refreshTimer.current = window.setTimeout(() => setRefreshNotice(""), 3000);
+  };
+
   const cardProps = (comic: Comic) => ({
     comic,
     characterHits: characterHits(comic),
@@ -1539,7 +1874,15 @@ export function App() {
           className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] pt-3 pb-2"
         >
           <div className="min-w-0">
-            <h1 className="font-display text-xl leading-none">漫画推荐墙</h1>
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="font-display text-xl leading-none">漫画推荐墙</h1>
+              <span
+                className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
+                title="漫画推荐墙插件版本"
+              >
+                v1.10.0
+              </span>
+            </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
               已推荐{" "}
               <span className="font-bold text-[var(--text)]">
@@ -1594,6 +1937,15 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={theme.cycle}
+              aria-label={`外观：${THEME_LABELS[theme.mode]}；点击切换自动、白天、黑夜`}
+              title="切换外观：自动 / 白天 / 黑夜"
+              className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap"
+            >
+              外观：{THEME_LABELS[theme.mode]}
+            </button>
+            <button
+              type="button"
               onClick={() => setPrefsOpen(true)}
               aria-label={`打开我的偏好，选喜欢的角色、画师和系列。已选偏好角色 ${characterPrefCount} 个、偏好画师 ${artistPrefCount} 个、偏好系列 ${seriesPrefCount} 个`}
               className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap tabular-nums"
@@ -1629,7 +1981,7 @@ export function App() {
         </section>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]">
           <p>
-            DSH 自动更新：每天 08:22 推荐 · 09:15 窗口/讨论度/升值 · 周四 14:32 周报
+            DSH 自动任务（以实际调度为准）：每天 08:22 推荐 · 09:15 窗口/讨论度/升值 · 周四 14:32 周报
           </p>
           <button
             type="button"
@@ -1639,13 +1991,92 @@ export function App() {
           >
             导出书单 .md
           </button>
+          <button
+            type="button"
+            onClick={() => void exportAllJson()}
+            aria-label="导出全部数据为 JSON 文件"
+            className="min-h-9 shrink-0 rounded-lg border border-[var(--line)] px-2 text-xs font-bold whitespace-nowrap text-[var(--text)]"
+          >
+            导出全部 JSON
+          </button>
         </div>
 
-        {/* 4 top tabs; calendar + favorites share the 「新刊」 group */}
+        <div className="mt-2">
+          <input
+            type="search"
+            value={globalQuery}
+            onChange={(event) => setGlobalQuery(event.target.value)}
+            placeholder="五页全局搜索：推荐墙 / 中城 / 热炒 / 新刊 / 已收藏"
+            aria-label="五页全局搜索"
+            className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--chip)] px-3 text-sm outline-none focus-visible:border-[var(--text)]"
+          />
+          {globalQueryText.length > 0 && (
+            <div
+              role="region"
+              aria-label="全局搜索结果"
+              className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3"
+            >
+              {globalGroups.length === 0 ? (
+                <p className="text-sm text-[var(--dim)]">五页里都没有找到「{globalQuery.trim()}」。</p>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {globalGroups.map((group) => (
+                    <section key={group.label} aria-label={`${group.label}搜索结果 ${group.total} 条`}>
+                      <h2 className="text-xs font-black text-[var(--text)]">
+                        {group.label}
+                        <span className="ml-1 font-normal text-[var(--dim)]">
+                          共 {group.total} 条{group.total > group.hits.length ? `（显示前 ${group.hits.length} 条）` : ""}
+                        </span>
+                      </h2>
+                      <div className="mt-1 flex flex-col gap-1">
+                        {group.hits.map((hitItem) => (
+                          <button
+                            key={hitItem.key}
+                            type="button"
+                            onClick={hitItem.onPick}
+                            className="flex min-h-11 w-full flex-col items-start justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)]"
+                          >
+                            <span className="w-full truncate text-sm font-bold">{hitItem.label}</span>
+                            <span className="w-full truncate text-xs text-[var(--dim)]">{hitItem.note}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label={`本周处理：本周截止 ${headerWeekDue ?? "未知"}，已标想订 ${headerMarked ?? "未知"}，预定中 ${headerOrdered ?? "未知"}，待付 ${headerUnpaid ?? "未知"}`}
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]"
+        >
+          <span className="font-black text-[var(--text)]">本周处理</span>
+          <button type="button" onClick={() => openTab("releases")} className="min-h-8 underline underline-offset-2">
+            本周截止 {headerWeekDue ?? "—"} 本
+          </button>
+          <span aria-hidden="true">·</span>
+          <button type="button" onClick={() => openTab("releases")} className="min-h-8 underline underline-offset-2">
+            已标想订 {headerMarked ?? "—"} 个
+          </button>
+          <span aria-hidden="true">·</span>
+          <button type="button" onClick={() => openTab("favorites")} className="min-h-8 underline underline-offset-2">
+            预定中 {headerOrdered ?? "—"}
+          </button>
+          <span aria-hidden="true">·</span>
+          <button type="button" onClick={() => openTab("favorites")} className="min-h-8 underline underline-offset-2">
+            待付 {headerUnpaid ?? "—"}
+          </button>
+        </div>
+
+        {/* 5 top tabs：参考包把「已收藏」放回一级入口；日历和收藏仍共用 releases 数据。 */}
         <div
           role="tablist"
-          aria-label="切换推荐墙、中城降价、近期热炒和新刊"
-          className="mt-1 flex flex-wrap items-center border-b border-[var(--line)]"
+          aria-label="切换推荐墙、中城降价、近期热炒、新刊和已收藏"
+          className="mt-1 flex items-stretch border-b border-[var(--line)]"
         >
           <TabButton
             label="推荐墙"
@@ -1667,19 +2098,6 @@ export function App() {
             onClick={() => openTab("hot")}
           />
           <TabButton
-            label="新刊"
-            active={tab === "releases" || tab === "favorites"}
-            onPointerDown={prefetchReleases}
-            onClick={() => openTab(lastIssueTab)}
-          />
-        </div>
-        {(tab === "releases" || tab === "favorites") && (
-          <div
-            role="tablist"
-            aria-label="新刊视图：新刊日历和已收藏"
-            className="mt-1 flex items-center border-b border-[var(--line)]"
-          >
-          <TabButton
             label="新刊日历"
             count={releasesVisibleCount}
             active={tab === "releases"}
@@ -1693,8 +2111,7 @@ export function App() {
             onPointerDown={prefetchReleases}
             onClick={() => openTab("favorites")}
           />
-          </div>
-        )}
+        </div>
 
         {refreshNotice && (
           <p
@@ -1807,6 +2224,7 @@ export function App() {
             onClick={() => {
               setWallSel({});
               setWallPrefOnly(false);
+              setWallHighlight(null);
               setWallQuery("");
             }}
             className={`min-h-11 shrink-0 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${
@@ -1830,6 +2248,24 @@ export function App() {
           >
             只看命中
           </button>
+          {(["故事好", "画得好", "点子新"] as const).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed={wallHighlight === tag}
+              aria-label={`只看亮点标签：${tag}`}
+              onClick={() =>
+                setWallHighlight((value) => (value === tag ? null : tag))
+              }
+              className={`min-h-11 shrink-0 rounded-full border border-[var(--ink)] px-3.5 text-[13px] font-bold whitespace-nowrap transition-colors ${
+                wallHighlight === tag
+                  ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                  : "bg-[var(--chip)] text-[var(--text)]"
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
           <FilterButton
             count={wallFilterCount}
             onOpen={() => setWallFilterOpen(true)}
@@ -1968,6 +2404,7 @@ export function App() {
           </section>
         )}
         </div>
+        <TokenEstimateFooter />
       </main>
 
       <BackToTop tab={tab} />
@@ -2174,7 +2611,7 @@ function TabButton({
       aria-selected={active}
       onPointerDown={onPointerDown}
       onClick={onClick}
-      className={`-mb-px flex min-h-10 items-center gap-1.5 border-b-2 px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${
+      className={`-mb-px flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[13px] ${
         active
           ? "border-[var(--text)] text-[var(--text)]"
           : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"
@@ -2183,7 +2620,7 @@ function TabButton({
       {label}
       {count !== undefined && count > 0 && (
         <span
-          className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-xs tabular-nums ${
+          className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-0.5 text-[10px] tabular-nums sm:h-5 sm:min-w-5 sm:px-1 sm:text-xs ${
             active
               ? "bg-[var(--text)] text-[var(--bg)]"
               : "bg-[var(--bg)] text-[var(--dim)]"
@@ -2692,6 +3129,11 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
     (entry) =>
       (entry.inWeek || entry.inMonth) && entry.priceCents === null,
   ).length;
+  const preorderShareList = preorderShareListData(
+    visible.flatMap((item) =>
+      markedVariants(item).map((variant) => ({ item, variant })),
+    ),
+  );
   const calFilterCount = filterCount(calSel);
   // Filter semantics: characters + artists + series union (any pick),
   // 只看想预定 and 升值潜力 narrow on top of that (AND). Appreciation
@@ -3090,6 +3532,15 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
           </div>
           )}
           </div>
+          {preorderShareList && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <ShareListButton
+                data={preorderShareList}
+                label={`生成想订合集图（${preorderShareList.items.length} 个）`}
+              />
+              <CopyPreorderListButton items={preorderShareList.items} />
+            </div>
+          )}
           {closedMarkedCount > 0 && (
             <p className="flex w-full items-center pt-2 text-xs leading-relaxed text-[var(--dim)] tabular-nums">
               另有{" "}
@@ -3426,6 +3877,111 @@ type PurchaseStage = (typeof PURCHASE_STAGES)[number]["key"];
 const PURCHASE_STAGE_LABEL: Record<PurchaseStage, string> = Object.fromEntries(
   PURCHASE_STAGES.map((stage) => [stage.key, stage.label]),
 ) as Record<PurchaseStage, string>;
+const PURCHASE_CURRENCIES = ["USD", "CNY", "HKD", "JPY", "EUR"] as const;
+type PurchaseCurrency = (typeof PURCHASE_CURRENCIES)[number];
+const PURCHASE_CURRENCY_LABEL: Record<PurchaseCurrency, string> = {
+  USD: "USD 美元 $",
+  CNY: "CNY 人民币 ¥",
+  HKD: "HKD 港币 HK$",
+  JPY: "JPY 日元 JP¥",
+  EUR: "EUR 欧元 €",
+};
+const PURCHASE_GRADING_COMPANIES = ["CGC", "CBCS", "PGX"] as const;
+type PurchaseGradingCompany = (typeof PURCHASE_GRADING_COMPANIES)[number];
+const PURCHASE_SIGNATURE_AUTHS = ["SS", "COA", "未认证"] as const;
+type PurchaseSignatureAuth = (typeof PURCHASE_SIGNATURE_AUTHS)[number];
+const PURCHASE_CONDITION_GRADES = [
+  "NM",
+  "NM-",
+  "VF/NM",
+  "VF",
+  "VF-",
+  "FN/VF",
+  "FN",
+  "FN-",
+  "VG",
+  "GD",
+  "FR",
+  "PR",
+] as const;
+type PurchaseConditionGrade = (typeof PURCHASE_CONDITION_GRADES)[number];
+const PURCHASE_CONDITION_LABEL: Record<PurchaseConditionGrade, string> = {
+  NM: "近全新",
+  "NM-": "",
+  "VF/NM": "",
+  VF: "很好",
+  "VF-": "",
+  "FN/VF": "",
+  FN: "好",
+  "FN-": "",
+  VG: "一般",
+  GD: "较差",
+  FR: "差",
+  PR: "很差",
+};
+// 漫画墙预设清单：来自 docs/漫画墙预设选项与逻辑名称.md。
+// 这些是输入联想，不是强制枚举；用户仍可手填自己的出版社 / 变体 / 渠道。
+const PUBLISHER_PRESETS = [
+  "DC", "Marvel", "Image", "Dark Horse", "IDW", "BOOM!", "Dynamite", "Titan",
+] as const;
+const VARIANT_NAME_PRESETS = [
+  "主封面", "Cover A", "Cover B", "Cover C", "Cover D",
+  "卡纸变体", "激励版", "店家独占", "漫展限定", "画师限定",
+] as const;
+const PURCHASE_CHANNEL_PRESETS = [
+  "PandaComics", "SharkComics", "闲鱼卖家", "Midtown Comics", "eBay",
+  "淘宝", "线下店", "群友转让", "其他",
+] as const;
+
+// 系列默认收纳时只露出一张封面；不显示标题、变体、价格等完整卡片。
+function CollapsedSeriesCover({
+  item,
+  count,
+  onExpand,
+}: {
+  item: Release;
+  count: number;
+  onExpand: () => void;
+}) {
+  const marked = purchasedVariants(item);
+  const markedCover =
+    marked.find((variant) => variantCoverSrc(variant) !== null) ??
+    marked[0] ??
+    null;
+  const coverSrc = markedCover
+    ? variantCoverSrc(markedCover)
+    : releaseCoverSrc(item);
+  const [coverFailed, onCoverError] = useImageFailed(coverSrc);
+  return (
+    <button
+      type="button"
+      onClick={onExpand}
+      aria-label={`展开系列，查看 ${count} 本；当前封面《${item.title}》`}
+      className={`block w-24 shrink-0 overflow-hidden rounded-lg bg-[var(--bg)] ${
+        coverSrc && !coverFailed
+          ? "border border-[var(--ink)] shadow-[3px_3px_0_0_var(--shadow)]"
+          : "border border-dashed border-[var(--line)]"
+      }`}
+    >
+      <span className="block aspect-[480/738] w-full">
+        {coverSrc && !coverFailed ? (
+          <img
+            src={coverSrc}
+            alt={`《${item.title}》封面`}
+            loading="lazy"
+            decoding="async"
+            onError={onCoverError}
+            className="h-full w-full object-cover object-center"
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs font-bold text-[var(--dim)]">
+            暂无封面
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
 
 const FavoriteCard = memo(function FavoriteCard({
   item,
@@ -3608,10 +4164,244 @@ const FavoriteCard = memo(function FavoriteCard({
 });
 
 // 购买台账 / 到货阅读：已收藏的刊才会看到。字段都可留空；留空 = null。
+function ManualCollectionForm({
+  onCancel,
+  onDone,
+}: {
+  onCancel: () => void;
+  onDone: (title: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fieldClass =
+    "mt-1 block min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)]";
+  return (
+    <form
+      className="mt-3 rounded-xl border border-[var(--ink)] bg-[var(--surface)] p-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const fd = new FormData(event.currentTarget);
+        const text = (name: string) => String(fd.get(name) ?? "").trim();
+        const title = text("title");
+        const publisher = text("publisher");
+        const releaseDate = text("release_date");
+        const variantName = text("variant_name") || "主封面";
+        const artist = text("artist");
+        const locgId = text("locg_id");
+        const edition = text("edition");
+        const coverStatus = text("cover_status");
+        const purchasedAt = text("purchased_at");
+        const channel = text("channel");
+        const priceText = text("price");
+        const price = priceText ? Number(priceText) : null;
+        if (!title) return setError("先填书名。");
+        if (!publisher) return setError("先填出版社；独立刊可写出版社名。");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(releaseDate)) {
+          return setError("发售日期要填 YYYY-MM-DD。");
+        }
+        if (price !== null && (!Number.isFinite(price) || price < 0 || price > 100000)) {
+          return setError("入手价填 0–100000 的数字，可不填。");
+        }
+        const duplicate = queryClient
+          .getQueryData<ReleasesData>(["releases"])
+          ?.items.find(
+            (release) =>
+              release.title.trim().toLowerCase() === title.toLowerCase() &&
+              release.release_date === releaseDate,
+          );
+        if (duplicate) {
+          return setError("这个书名 + 发售日已经在日历或已收藏里了，请直接在对应条目的购买记录里改。");
+        }
+        setBusy(true);
+        setError("");
+        try {
+          const coverEntry = fd.get("cover");
+          let coverBase64: string | undefined;
+          let coverContentType: string | undefined;
+          if (coverEntry instanceof File && coverEntry.size > 0) {
+            if (coverEntry.size > 9_000_000) {
+              throw new Error("封面图片太大，请压到 9MB 以内再添加。");
+            }
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error("封面文件读不出来。"));
+              reader.readAsDataURL(coverEntry);
+            });
+            const comma = dataUrl.indexOf(",");
+            coverBase64 = dataUrl.slice(comma + 1);
+            coverContentType = coverEntry.type || "image/png";
+          }
+          await api.add_release({
+            title,
+            publisher,
+            release_date: releaseDate,
+            kind: "单刊",
+            manual: true,
+            source_name: "手动添加",
+            source_url: `https://manual-entry.invalid/${encodeURIComponent(title).slice(0, 200)}`,
+            ...(locgId ? { locg_id: locgId } : {}),
+            ...(edition ? { edition } : {}),
+            ...(coverStatus
+              ? {
+                  cover_status: coverStatus as
+                    | "covered"
+                    | "pending"
+                    | "unpublished",
+                }
+              : {}),
+            variants: [
+              {
+                name: variantName,
+                ...(artist ? { artist } : {}),
+                ...(coverBase64
+                  ? {
+                      cover_base64: coverBase64,
+                      cover_content_type: coverContentType,
+                    }
+                  : {}),
+              },
+            ],
+          });
+          await api.set_variant_purchased({
+            title,
+            release_date: releaseDate,
+            variant_name: variantName,
+            purchased: true,
+          });
+          await api.set_purchase_record({
+            title,
+            release_date: releaseDate,
+            ...(purchasedAt ? { purchased_at: purchasedAt } : {}),
+            ...(price !== null ? { price } : {}),
+            currency: text("currency") as PurchaseCurrency,
+            ...(channel ? { channel } : {}),
+          });
+          await queryClient.invalidateQueries({ queryKey: ["releases"] });
+          onDone(title);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-display text-base">手动添加已收藏刊物</h3>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-11 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold"
+        >
+          取消
+        </button>
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+        漫展 / 店家 / 画师限定可自己录入；书名 + 出版社 + 发售日必填，其余可之后在购买记录里补。保存后自动进「已收藏」并创建购买台账。
+      </p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
+          书名 *
+          <input name="title" required maxLength={300} autoFocus placeholder="如 Chainkata #3" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          出版社 *
+          <input name="publisher" required maxLength={50} list="manual-publisher-options" placeholder="如 Image / 独立出版" className={fieldClass} />
+          <datalist id="manual-publisher-options">
+            {PUBLISHER_PRESETS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          发售日 *
+          <input type="date" name="release_date" required defaultValue={todayLocal()} className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          变体名
+          <input name="variant_name" maxLength={50} defaultValue="主封面" list="manual-variant-options" placeholder="主封面 / Cover B" className={fieldClass} />
+          <datalist id="manual-variant-options">
+            {VARIANT_NAME_PRESETS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          画师（可不填）
+          <input name="artist" maxLength={100} placeholder="变体画师" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          LOCG 编号（可不填）
+          <input name="locg_id" maxLength={80} placeholder="LOCG 详情页 /comic/ 后的数字" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          版次（可不填）
+          <input name="edition" maxLength={100} placeholder="如 First Printing / 2nd Printing" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          封面状态（可不填）
+          <select name="cover_status" defaultValue="" className={fieldClass}>
+            <option value="">未指定</option>
+            <option value="covered">已公布有图</option>
+            <option value="pending">待补</option>
+            <option value="unpublished">未公布</option>
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          入手价（可不填）
+          <input type="number" name="price" min="0" max="100000" step="0.01" inputMode="decimal" placeholder="如 24.99" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          币种
+          <select name="currency" defaultValue="USD" className={fieldClass}>
+            {PURCHASE_CURRENCIES.map((currency) => (
+              <option key={currency} value={currency}>{PURCHASE_CURRENCY_LABEL[currency]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          入手日期（可不填）
+          <input type="date" name="purchased_at" defaultValue="" className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          渠道（可不填）
+          <input name="channel" maxLength={100} list="manual-channel-options" placeholder="漫展 / 店家 / 跑团…" className={fieldClass} />
+          <datalist id="manual-channel-options">
+            {PURCHASE_CHANNEL_PRESETS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
+          封面图片（可选，本地图片，≤9MB）
+          <input type="file" name="cover" accept="image/png,image/jpeg,image/webp" className="mt-1 block min-h-11 w-full text-xs text-[var(--dim)] file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-[var(--line)] file:bg-[var(--chip)] file:px-3 file:text-xs file:font-bold" />
+        </label>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm font-bold text-[var(--marvel)]">{error}</p>}
+      <button
+        type="submit"
+        disabled={busy}
+        className="mt-3 min-h-11 rounded-lg border border-[var(--ink)] bg-[var(--accent)] px-4 text-sm font-bold text-[var(--on-accent)] disabled:opacity-60"
+      >
+        {busy ? "添加中…" : "添加到已收藏"}
+      </button>
+    </form>
+  );
+}
+
 function PurchaseRecordForm({ item }: { item: Release }) {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState("");
   const record = item.purchase_record;
+  const [gradingOn, setGradingOn] = useState(
+    record?.grading_company != null ||
+      record?.grade != null ||
+      record?.cert_number != null,
+  );
+  const [signingOn, setSigningOn] = useState(
+    record?.signed_by != null || record?.signature_auth != null,
+  );
   const save = useMutation({
     mutationFn: (args: Parameters<typeof api.set_purchase_record>[0]) =>
       api.set_purchase_record(args),
@@ -3631,8 +4421,20 @@ function PurchaseRecordForm({ item }: { item: Release }) {
           {PURCHASE_STAGE_LABEL[record?.stage ?? "ordered"]}
         </span>
         {record?.price !== null && record?.price !== undefined && (
-          <span className="tabular-nums">登记价 ${record.price.toFixed(2)}</span>
+          <span className="tabular-nums">
+            登记价 {formatPurchaseMoney(Math.round(record.price * 100), record.currency ?? "USD")}
+          </span>
         )}
+        {record?.grading_company && record.grade != null && (
+          <span className="font-bold">
+            {record.grading_company} {record.grade}
+          </span>
+        )}
+        {record?.signed_by && <span className="font-bold">签名</span>}
+        {record?.storage_location && (
+          <span>位置 {record.storage_location}</span>
+        )}
+        {(record?.quantity ?? 1) > 1 && <span>×{record?.quantity}</span>}
         <span className="ml-auto text-[var(--text)]">展开登记 ›</span>
       </summary>
       <form
@@ -3647,6 +4449,28 @@ function PurchaseRecordForm({ item }: { item: Release }) {
             const value = Number(raw);
             return Number.isFinite(value) ? value : null;
           };
+          // 未勾选 = 整组不展开：即使旧值还在，也提交 null 清掉。
+          const gradingCompany = gradingOn
+            ? text("grading_company") || null
+            : null;
+          const grade = gradingOn ? num("grade") : null;
+          const certNumber = gradingOn ? text("cert_number") || null : null;
+          if (
+            gradingOn &&
+            (gradingCompany === null || grade === null || certNumber === null)
+          ) {
+            setNotice("已勾选评级：请填全评级机构、分数和证书号；取消勾选可清除评级。");
+            return;
+          }
+          const signedBy = signingOn ? text("signed_by") || null : null;
+          const signatureAuth = signingOn
+            ? text("signature_auth") || null
+            : null;
+          if (signingOn && (signedBy === null || signatureAuth === null)) {
+            setNotice("已勾选签名：请填全签名人和认证方式；取消勾选可清除签名。");
+            return;
+          }
+          const quantity = num("quantity");
           save.mutate({
             title: item.title,
             release_date: item.release_date,
@@ -3656,6 +4480,22 @@ function PurchaseRecordForm({ item }: { item: Release }) {
             stage: (text("stage") || "ordered") as PurchaseStage,
             rating: num("rating"),
             note: text("note") || null,
+            currency: (text("currency") || "USD") as PurchaseCurrency,
+            grading_company: gradingCompany as PurchaseGradingCompany | null,
+            grade,
+            cert_number: certNumber,
+            signed_by: signedBy,
+            signature_auth: signatureAuth as PurchaseSignatureAuth | null,
+            condition_grade: (text("condition_grade") ||
+              null) as PurchaseConditionGrade | null,
+            storage_location: text("storage_location") || null,
+            quantity: quantity === null ? null : Math.trunc(quantity),
+            unpaid_price: num("unpaid_price"),
+            expected_arrival_date: text("expected_arrival_date") || null,
+            sale_status: (text("sale_status") || "holding") as "holding" | "for_sale" | "sold",
+            sold_price: num("sold_price"),
+            sold_currency: (text("sold_currency") || "USD") as PurchaseCurrency,
+            seller: text("seller") || null,
           });
         }}
       >
@@ -3683,7 +4523,7 @@ function PurchaseRecordForm({ item }: { item: Release }) {
           />
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
-          实付（USD）
+          实付金额
           <input
             type="number"
             name="price"
@@ -3696,17 +4536,37 @@ function PurchaseRecordForm({ item }: { item: Release }) {
           />
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
+          币种
+          <select
+            name="currency"
+            defaultValue={record?.currency ?? "USD"}
+            className={fieldClass}
+          >
+            {PURCHASE_CURRENCIES.map((currency) => (
+              <option key={currency} value={currency}>
+                {PURCHASE_CURRENCY_LABEL[currency]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
           渠道
           <input
             type="text"
             name="channel"
+            list={`purchase-channel-options-${item.id}`}
             placeholder="中城 / 本地店 / 网络…"
             defaultValue={record?.channel ?? ""}
             className={fieldClass}
           />
+          <datalist id={`purchase-channel-options-${item.id}`}>
+            {PURCHASE_CHANNEL_PRESETS.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
-          评分
+          个人评分
           <select
             name="rating"
             defaultValue={record?.rating ? String(record.rating) : ""}
@@ -3719,6 +4579,172 @@ function PurchaseRecordForm({ item }: { item: Release }) {
               </option>
             ))}
           </select>
+        </label>
+        <p className="text-xs leading-relaxed text-[var(--dim)] sm:col-span-2">
+          收藏品相（可选）：勾选「有评级」或「有签名」才展开对应字段，勾选后按该项填全；取消勾选并保存会清除对应信息。数量默认 1，实付按所选币种登记、不换汇。
+        </p>
+        <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-[var(--dim)] sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={gradingOn}
+            onChange={(event) => setGradingOn(event.target.checked)}
+            className="h-4 w-4"
+          />
+          有评级（CGC / CBCS / PGX）
+        </label>
+        {gradingOn && (
+          <>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          评级机构
+          <select
+            name="grading_company"
+            defaultValue={record?.grading_company ?? ""}
+            className={fieldClass}
+          >
+            <option value="">未评级</option>
+            {PURCHASE_GRADING_COMPANIES.map((company) => (
+              <option key={company} value={company}>
+                {company}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          评级分数
+          <input
+            type="number"
+            name="grade"
+            min="0.5"
+            max="10"
+            step="0.1"
+            inputMode="decimal"
+            placeholder="如 9.8"
+            defaultValue={record?.grade ?? ""}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          证书编号
+          <input
+            type="text"
+            name="cert_number"
+            maxLength={60}
+            placeholder="评级证书上的编号"
+            defaultValue={record?.cert_number ?? ""}
+            className={fieldClass}
+          />
+        </label>
+          </>
+        )}
+        <label className="text-xs font-bold text-[var(--dim)]">
+          品相
+          <select
+            name="condition_grade"
+            defaultValue={record?.condition_grade ?? ""}
+            className={fieldClass}
+          >
+            <option value="">未填写</option>
+            {PURCHASE_CONDITION_GRADES.map((grade) => (
+              <option key={grade} value={grade}>
+                {grade}{PURCHASE_CONDITION_LABEL[grade] ? ` · ${PURCHASE_CONDITION_LABEL[grade]}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-[var(--dim)] sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={signingOn}
+            onChange={(event) => setSigningOn(event.target.checked)}
+            className="h-4 w-4"
+          />
+          有签名（签名人 + 认证方式）
+        </label>
+        {signingOn && (
+          <>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          签名人
+          <input
+            type="text"
+            name="signed_by"
+            maxLength={200}
+            placeholder="谁签的？"
+            defaultValue={record?.signed_by ?? ""}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          签名认证
+          <select
+            name="signature_auth"
+            defaultValue={record?.signature_auth ?? ""}
+            className={fieldClass}
+          >
+            <option value="">未填写</option>
+            {PURCHASE_SIGNATURE_AUTHS.map((auth) => (
+              <option key={auth} value={auth}>
+                {auth}
+              </option>
+            ))}
+          </select>
+        </label>
+          </>
+        )}
+        <label className="text-xs font-bold text-[var(--dim)]">
+          存放位置
+          <input
+            type="text"
+            name="storage_location"
+            maxLength={100}
+            placeholder="盒号 / 架位，如 A 盒 3 格"
+            defaultValue={record?.storage_location ?? ""}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          数量
+          <input
+            type="number"
+            name="quantity"
+            min="1"
+            max="999"
+            step="1"
+            inputMode="numeric"
+            defaultValue={record?.quantity ?? 1}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          待付金额（可不填）
+          <input type="number" name="unpaid_price" min="0" max="100000" step="0.01" inputMode="decimal" placeholder="未付清时填" defaultValue={record?.unpaid_price ?? ""} className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          预计到货日（可不填）
+          <input type="date" name="expected_arrival_date" defaultValue={record?.expected_arrival_date ?? ""} className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          出售状态
+          <select name="sale_status" defaultValue={record?.sale_status ?? "holding"} className={fieldClass}>
+            <option value="holding">持有</option>
+            <option value="for_sale">待出</option>
+            <option value="sold">已出</option>
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          成交价（已出时填）
+          <input type="number" name="sold_price" min="0" max="100000" step="0.01" inputMode="decimal" defaultValue={record?.sold_price ?? ""} className={fieldClass} />
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          成交币种
+          <select name="sold_currency" defaultValue={record?.sold_currency ?? "USD"} className={fieldClass}>
+            {PURCHASE_CURRENCIES.map((currency) => (
+              <option key={currency} value={currency}>{PURCHASE_CURRENCY_LABEL[currency]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          卖家（可不填）
+          <input type="text" name="seller" maxLength={100} placeholder="卖家名 / 备注" defaultValue={record?.seller ?? ""} className={fieldClass} />
         </label>
         <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
           短评
@@ -3766,10 +4792,11 @@ const FavoritesView = memo(function FavoritesView({
 }) {
   const queryClient = useQueryClient();
   const [sort, setSort] = useState<FavoriteSort>("deadline");
-  const [collapsedSeries, setCollapsedSeries] = useState<ReadonlySet<string>>(
+  const [expandedSeries, setExpandedSeries] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   const [notice, setNotice] = useState("");
   // 刚取消的一项：给「撤销」用，避免误点后已截止的收藏再也找不回来。
   const [lastRemoved, setLastRemoved] = useState<{
@@ -3909,7 +4936,7 @@ const FavoritesView = memo(function FavoritesView({
   // 当前排序；组间顺序跟着该组最靠前的那本走。
   const favoriteSeriesGroups = groupByFavoriteSeries(sortedFavorites);
   const toggleSeries = (key: string) => {
-    setCollapsedSeries((previous) => {
+    setExpandedSeries((previous) => {
       const next = new Set(previous);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -3929,10 +4956,17 @@ const FavoritesView = memo(function FavoritesView({
   const pricedPurchaseRecords = favorites.filter(
     (item) => item.purchase_record?.price != null,
   );
-  const recordedSpendCents = pricedPurchaseRecords.reduce(
-    (sum, item) => sum + Math.round((item.purchase_record?.price ?? 0) * 100),
-    0,
-  );
+  const purchaseSpendByCurrency = new Map<PurchaseCurrency, number>();
+  for (const item of pricedPurchaseRecords) {
+    const record = item.purchase_record;
+    if (!record || record.price === null) continue;
+    const currency = record.currency ?? "USD";
+    purchaseSpendByCurrency.set(
+      currency,
+      (purchaseSpendByCurrency.get(currency) ?? 0) +
+        Math.round(record.price * 100),
+    );
+  }
   const referenceSpendCents = favorites.reduce(
     (sum, item) =>
       sum +
@@ -3959,6 +4993,14 @@ const FavoritesView = memo(function FavoritesView({
             </span>{" "}
             本
           </span>
+          <button
+            type="button"
+            aria-expanded={manualOpen}
+            onClick={() => setManualOpen((value) => !value)}
+            className="ml-auto min-h-11 shrink-0 rounded-lg border border-[var(--ink)] bg-[var(--chip)] px-3 text-xs font-bold whitespace-nowrap"
+          >
+            {manualOpen ? "收起手动添加" : "＋ 手动添加"}
+          </button>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
           只放你已确定购入的刊：在日历或详情里给会买的变体点「已确定购入」才会收进这里。只点「想预定」不算收藏，仍然留在新刊日历。同一系列放在一起，每本展示你确定购入的变体封面和讨论度、升值空间；点「已收藏」移出，可撤销。
@@ -3976,20 +5018,43 @@ const FavoritesView = memo(function FavoritesView({
                 </span>
               ))}
             </p>
-            <p className="mt-1 text-[var(--dim)]">
-              已登记实付{" "}
-              <span className="font-bold text-[var(--text)]">
-                {formatUsd(recordedSpendCents)}
+            <p className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--dim)]">
+              <span>已登记实付</span>
+              {purchaseSpendByCurrency.size === 0 ? (
+                <span className="font-bold text-[var(--text)]">未登记</span>
+              ) : (
+                <span className="font-bold text-[var(--text)]">
+                  {Array.from(purchaseSpendByCurrency.entries()).map(
+                    ([currency, cents], index) => (
+                      <span key={currency}>
+                        {index > 0 ? " · " : ""}
+                        {formatPurchaseMoney(cents, currency)}
+                      </span>
+                    ),
+                  )}
+                </span>
+              )}
+              <span>
+                （{pricedPurchaseRecords.length} 本；按币种分别合计、不换汇，未登记的不计入） · 封面标价合计{" "}
+                {formatUsd(referenceSpendCents)}
               </span>
-              （{pricedPurchaseRecords.length} 本；未登记的不计入） · 封面标价合计{" "}
-              {formatUsd(referenceSpendCents)}
             </p>
             <p className="mt-1 text-[var(--dim)]">
-              到货/阅读进度、购买日期、实付、渠道、评分和短评，点每本卡片的「购买记录 / 到货阅读」登记。
+              到货/阅读进度、购买日期、实付与币种、渠道、评分、评级、签名、品相、数量、存放位置、短评，点每本卡片的「购买记录 / 到货阅读」登记。
             </p>
           </div>
         )}
       </div>
+      {manualOpen && (
+        <ManualCollectionForm
+          onCancel={() => setManualOpen(false)}
+          onDone={(title) => {
+            setManualOpen(false);
+            setLastRemoved(null);
+            setNotice(`已手动添加《${title}》到已收藏，可在购买记录里继续补信息。`);
+          }}
+        />
+      )}
       {notice && (
         <div
           role="status"
@@ -4082,13 +5147,38 @@ const FavoritesView = memo(function FavoritesView({
             <div className="flex flex-col gap-4">
               {favoriteSeriesGroups.map((group) => {
                 const collapsible = group.items.length > 1;
-                const collapsed = collapsible && collapsedSeries.has(group.key);
+                const collapsed = collapsible && !expandedSeries.has(group.key);
+                const issueNumbers = new Set<number>();
+                for (const item of group.items) {
+                  const match = /#\s*(\d+)/.exec(item.title);
+                  if (match) issueNumbers.add(Number(match[1]));
+                }
+                const maxIssue =
+                  issueNumbers.size > 0 ? Math.max(...issueNumbers) : 0;
+                const progressPercent =
+                  maxIssue > 1
+                    ? Math.min(100, Math.round((issueNumbers.size / maxIssue) * 100))
+                    : 0;
                 const heading = (
                   <>
                     <span className="font-display text-base">{group.name}</span>
                     <span className="text-xs text-[var(--dim)] tabular-nums">
                       {group.items.length} 本
                     </span>
+                    {maxIssue > 1 && (
+                      <span
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--dim)] tabular-nums"
+                        title={`按已收藏期号估算的集齐进度：${issueNumbers.size}/${maxIssue}`}
+                      >
+                        集齐 {issueNumbers.size}/{maxIssue}
+                        <span className="h-1.5 w-12 overflow-hidden rounded bg-[var(--line)]">
+                          <span
+                            className="block h-full bg-[var(--preorder)]"
+                            style={{ width: `${progressPercent}%` }}
+                          />
+                        </span>
+                      </span>
+                    )}
                     {collapsible && (
                       <span className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]">
                         同系列
@@ -4132,6 +5222,15 @@ const FavoritesView = memo(function FavoritesView({
                     ) : (
                       <div className="mb-2 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5">
                         {heading}
+                      </div>
+                    )}
+                    {collapsible && collapsed && (
+                      <div className="mb-2">
+                        <CollapsedSeriesCover
+                          item={group.items[0]!}
+                          count={group.items.length}
+                          onExpand={() => toggleSeries(group.key)}
+                        />
                       </div>
                     )}
                     <div className="flex flex-col gap-3" hidden={collapsed}>
@@ -4216,6 +5315,175 @@ function purchasedCount(item: Release): number {
   return purchasedVariants(item).length;
 }
 
+const SHARE_DC = "#1f6fd6";
+const SHARE_MARVEL = "#d7263d";
+const SHARE_OTHER = "#526071";
+const SHARE_BUZZ = "#315f9f";
+const SHARE_APPRECIATION = "#2f7a45";
+const SHARE_COLLECTION = "#166534";
+
+function sharePublisherColor(publisher: string): string {
+  return publisher === "DC"
+    ? SHARE_DC
+    : publisher === "Marvel"
+      ? SHARE_MARVEL
+      : SHARE_OTHER;
+}
+
+function releaseShareScores(item: Release): ShareCardData["scores"] {
+  const scores: ShareCardData["scores"] = [];
+  if (item.appreciation_score !== null && item.appreciation_label) {
+    scores.push({
+      label: "升值潜力",
+      score: item.appreciation_score,
+      labelText: item.appreciation_label,
+      color: SHARE_APPRECIATION,
+    });
+  }
+  if (item.buzz_score !== null && item.buzz_label) {
+    scores.push({
+      label: "讨论度",
+      score: item.buzz_score,
+      labelText: item.buzz_label,
+      color: SHARE_BUZZ,
+    });
+  }
+  return scores;
+}
+
+function recommendationShareData(comic: Comic): ShareCardData {
+  return {
+    title: comic.title_zh,
+    subtitle: comic.title_en,
+    badge: `${comic.publisher} · 每日推荐`,
+    badgeColor: sharePublisherColor(comic.publisher),
+    coverSrc: coverSrc(comic),
+    meta: [
+      comic.creators,
+      `从 ${comic.start_from} 开始`,
+      ...(comic.characters.length > 0
+        ? [`角色：${comic.characters.join("、")}`]
+        : []),
+    ].filter(Boolean),
+    scores: [
+      {
+        label: "讨论度",
+        score: comic.buzz_score,
+        labelText: comic.buzz_label,
+        color: SHARE_BUZZ,
+      },
+    ],
+    reasonLabel: "为什么读",
+    reason: comic.reason || comic.synopsis,
+  };
+}
+
+function releaseShareData(item: Release): ShareCardData {
+  const collected = purchasedCount(item) > 0;
+  const variant = (collected ? purchasedVariants(item)[0] : undefined) ?? markedVariants(item)[0];
+  const meta = [
+    item.publisher === "Other" ? item.publisher_label : item.publisher,
+    `发售 ${item.release_date}`,
+  ];
+  const deadline = focDeadline(item.foc_date);
+  if (deadline) meta.push(`预定截止 ${deadline}`);
+  if (variant) {
+    meta.push(`${variant.name}${variant.artist ? ` · ${variant.artist}` : ""}`);
+  }
+  const scores = releaseShareScores(item);
+  return {
+    title: item.title,
+    subtitle: collected ? "已收藏" : item.kind,
+    badge: collected ? "已收藏" : "新刊",
+    badgeColor: collected ? SHARE_COLLECTION : sharePublisherColor(item.publisher),
+    coverSrc: (variant ? variantCoverSrc(variant) : null) ?? releaseCoverSrc(item),
+    meta,
+    scores,
+    reasonLabel: collected ? "收藏依据" : "估值依据",
+    reason:
+      item.appreciation_basis ||
+      item.buzz_basis ||
+      item.note ||
+      "暂无评语。",
+  };
+}
+
+function collectionShareData(item: Release): ShareCardData {
+  const variant = purchasedVariants(item)[0] ?? item.variants[0];
+  const record = item.purchase_record;
+  const meta = [
+    item.publisher === "Other" ? item.publisher_label : item.publisher,
+    variant ? `${variant.name}${variant.artist ? ` · ${variant.artist}` : ""}` : "变体未知",
+  ];
+  if (record?.purchased_at) meta.push(`入手 ${lookupPurchaseDate(record.purchased_at)}`);
+  if (record?.price !== null && record?.price !== undefined) {
+    meta.push(`实付 ${formatPurchaseMoney(Math.round(record.price * 100), record.currency ?? "USD")}`);
+  }
+  if (record?.channel) meta.push(record.channel);
+  const grades = [
+    record?.grading_company,
+    record?.grade != null ? String(record.grade) : null,
+    record?.cert_number ? `证书 ${record.cert_number}` : null,
+  ].filter(Boolean);
+  if (grades.length > 0) meta.push(`评级 ${grades.join(" ")}`);
+  if (record?.signed_by) {
+    meta.push(`签名 ${record.signed_by}${record.signature_auth ? `（${record.signature_auth}）` : ""}`);
+  }
+  return {
+    title: item.title,
+    subtitle: variant?.name ?? null,
+    badge: "已收藏",
+    badgeColor: SHARE_COLLECTION,
+    coverSrc: (variant ? variantCoverSrc(variant) : null) ?? releaseCoverSrc(item),
+    meta,
+    scores: releaseShareScores(item),
+    reasonLabel: "收藏备注",
+    reason:
+      record?.note ||
+      item.appreciation_basis ||
+      item.buzz_basis ||
+      "暂无备注。",
+  };
+}
+
+function lookupPurchaseDate(value: string): string {
+  return formatDateFull(value);
+}
+
+function preorderShareListData(
+  entries: { item: Release; variant: ReleaseVariant }[],
+): ShareListData | null {
+  if (entries.length === 0) return null;
+  const deadline = entries
+    .map((entry) => focDeadline(entry.item.foc_date))
+    .filter((value): value is string => value !== null)
+    .sort()[0] ?? null;
+  const chosen = deadline
+    ? entries.filter((entry) => focDeadline(entry.item.foc_date) === deadline)
+    : entries;
+  const totalCents = chosen.reduce(
+    (sum, entry) =>
+      sum + (entry.variant.price === null ? 0 : Math.round(entry.variant.price * 100)),
+    0,
+  );
+  const unpriced = chosen.filter((entry) => entry.variant.price === null).length;
+  return {
+    title: deadline ? `${formatDateFull(deadline)} 截止 · 想订合集` : "想订合集 · 截止待核实",
+    subtitle: `共 ${chosen.length} 个想预定变体`,
+    badge: "想订合集",
+    items: chosen.map((entry) => ({
+      title: entry.item.title,
+      variantName: entry.variant.name,
+      artist: entry.variant.artist,
+      priceText: entry.variant.price === null ? "未定价" : formatUsd(Math.round(entry.variant.price * 100)),
+      coverSrc: variantCoverSrc(entry.variant),
+      badgeColor: sharePublisherColor(entry.item.publisher),
+    })),
+    totalText: `预计总价 ${formatUsd(totalCents)}`,
+    totalNote: unpriced > 0 ? `${unpriced} 个未定价，不计入总价` : null,
+  };
+}
+
 // 同画师跨刊提示：这本没挂 artist_preference（不是按偏好画师入历
 // 的），但某张变体封面是偏好画师画的——卡片标「偏好画师 · X 也画
 // 了这本的 Cover Y」，详情画廊把那张高亮，免得只按角色/系列入历
@@ -4289,6 +5557,24 @@ function formatUsd(cents: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+function formatPurchaseMoney(
+  cents: number,
+  currency: PurchaseCurrency = "USD",
+): string {
+  const amount = (cents / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const symbol: Record<PurchaseCurrency, string> = {
+    USD: "$",
+    CNY: "¥",
+    HKD: "HK$",
+    JPY: "¥",
+    EUR: "€",
+  };
+  return `${symbol[currency]}${amount} ${currency}`;
 }
 
 // 升值潜力 small badge for the calendar card: 很高 solid green, 高 soft
@@ -4910,6 +6196,16 @@ function ReleaseDetail({
             >
               ×
             </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <ShareCardButton
+              data={
+                purchasedCount(item) > 0
+                  ? collectionShareData(item)
+                  : releaseShareData(item)
+              }
+            />
           </div>
 
           {marked.length > 0 && (
@@ -6554,6 +7850,23 @@ function ComicDetail({
           </p>
 
           <StatusButtons comic={comic} onToggle={onToggle} showSkip />
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <ShareCardButton data={recommendationShareData(comic)} />
+          </div>
+          {(comic.highlight_tags ?? []).length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+              <span className="font-bold text-[var(--dim)]">亮点：</span>
+              {(comic.highlight_tags ?? []).map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md border border-[var(--ink)] bg-[var(--chip)] px-1.5 py-0.5 font-bold"
+                >
+                  {tag}
+                </span>
+              ))}
+            </p>
+          )}
 
           {(comic.characters.length > 0 || comic.art_style) && (
             <p className="h-scroll -mx-5 mt-3 flex gap-2 px-5 py-0.5">

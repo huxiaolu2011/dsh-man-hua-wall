@@ -5,6 +5,7 @@
 // 不联网、不写库；只把候选压缩到周报需要的字段，避免模型读整份 list_releases。
 import { createRuntime } from "../dist/runtime.mjs";
 import { daysBetween, focDeadline, isPreorderClosed } from "../client/src/release-window.ts";
+import { packageRoot, resolveDataDir } from "./_runtime-paths.mjs";
 
 const argToday = process.argv.indexOf("--today");
 function shanghaiToday() {
@@ -25,8 +26,7 @@ const dow = new Date(today + "T00:00:00Z").getUTCDay();
 // 周日=0；当天是周日就取当天，否则取接下来的那个周日。
 const sunday = addDays(today, (7 - dow) % 7);
 
-const dataDir = process.env.MANHUA_WALL_DATA_DIR || "C:/Users/ASUS/.dsh/man-hua-wall";
-const rt = await createRuntime({ packageRoot: process.cwd(), dataDir, log: () => {}, warn: () => {} });
+const rt = await createRuntime({ packageRoot, dataDir: resolveDataDir(), log: () => {}, warn: () => {} });
 const r = await rt.runAction("list_releases", {});
 rt.close();
 
