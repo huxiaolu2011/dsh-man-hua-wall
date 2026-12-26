@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.0 — 2026-12-26（本地更新，未发布）
+
+- 页头降密度：默认只显示标题统计、搜索、五 tab、本周处理；刷新数据/外观/我的偏好/AI 调度与费用 + 自动任务说明 + 导出按钮收进「更多」折叠（aria-expanded/aria-controls）。
+- 空状态可执行按钮：推荐墙空 → 打开偏好/刷新本地数据；新刊空 → 打开偏好/刷新；热炒空 → 刷新/打开偏好；中城空 → 刷新/清除筛选；已收藏原有空状态按钮保留。
+- 20/22 可访问性：theme.css 全局非禁用 button/[role=button] cursor:pointer、禁用 button cursor:not-allowed；forced-colors 模式下焦点轮廓改 3px Highlight；原有 2px focus-visible 和 prefers-reduced-motion 保留。现有状态徽章均带文字/图标，不只靠颜色。
+- ReleaseCalendar 新增 onOpenPrefs prop；偏好提示改为「更多 → 我的偏好」。
+
 ## 1.18.0 — 2026-12-26（本地更新，未发布）
 
 - `rankSearchDetailed` 新增隐藏弱匹配计数与 includeWeak 开关；原 rankSearch 行为不变，加 1 个测试（总 61 checks）。

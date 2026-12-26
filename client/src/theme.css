@@ -237,6 +237,18 @@ body {
     outline: 2px solid var(--dc);
     outline-offset: 2px;
   }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

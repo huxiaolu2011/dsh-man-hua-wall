@@ -1603,6 +1603,7 @@ export function App() {
   const [prefError, setPrefError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState("");
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideChecked, setGuideChecked] = useState(false);
@@ -2296,7 +2297,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.18.0
+                v1.19.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2323,6 +2324,20 @@ export function App() {
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              aria-expanded={headerMoreOpen}
+              aria-controls="header-more-actions"
+              onClick={() => setHeaderMoreOpen((value) => !value)}
+              className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold whitespace-nowrap"
+            >
+              {headerMoreOpen ? "收起更多" : "更多"}
+            </button>
+            <div
+              id="header-more-actions"
+              hidden={!headerMoreOpen}
+              className="flex flex-wrap items-center justify-end gap-2"
+            >
             <button
               type="button"
               onClick={() => void handleRefresh()}
@@ -2402,6 +2417,7 @@ export function App() {
             >
               AI 调度与费用
             </button>
+            </div>
           </div>
         </section>
         {aiPanelOpen && (
@@ -2409,7 +2425,10 @@ export function App() {
             <AiSchedulePanel />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]">
+        <div
+          hidden={!headerMoreOpen}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]"
+        >
           <p>
             DSH 自动任务（以实际调度为准）：每天 08:22 推荐 · 09:15 窗口/讨论度/升值 · 周四 14:32 周报
           </p>
@@ -2690,6 +2709,7 @@ export function App() {
               loading={releases.isPending}
               error={releases.data ? null : releases.error}
               onRetry={retryReleases}
+              onOpenPrefs={() => setPrefsOpen(true)}
               favoriteCharacters={favoriteCharacters}
               favoriteArtists={favoriteArtists}
               favoriteSeries={favoriteSeries}
@@ -2904,9 +2924,27 @@ export function App() {
             </button>
           </div>
         ) : items.length === 0 ? (
-          <p className="py-16 text-center text-sm text-[var(--dim)]">
-            墙上还没有漫画；在对话里说「帮我更新漫画墙」让 DSH 助手补上第一期。
-          </p>
+          <div className="py-16 text-center">
+            <p className="text-sm text-[var(--dim)]">
+              墙上还没有漫画；在对话里说「帮我更新漫画墙」让 DSH 助手补上第一期。
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPrefsOpen(true)}
+                className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-5 text-sm font-bold"
+              >
+                打开我的偏好
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRefresh()}
+                className="min-h-11 rounded-full border border-[var(--line)] px-5 text-sm font-bold"
+              >
+                刷新本地数据
+              </button>
+            </div>
+          </div>
         ) : !wallHasFilter && sortMode === "latest" ? (
           <>
             <section aria-label="最新一期">
@@ -3516,6 +3554,7 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
   favoriteCharacters,
   favoriteArtists,
   favoriteSeries,
+  onOpenPrefs,
 }: {
   data: ReleasesData | undefined;
   loading: boolean;
@@ -3524,6 +3563,7 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
   favoriteCharacters: Set<string>;
   favoriteArtists: Set<string>;
   favoriteSeries: Set<string>;
+  onOpenPrefs: () => void;
 }) {
   // Multi-select filter in a sheet (characters teal, artists violet,
   // series magenta,
@@ -3850,7 +3890,7 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
     <section aria-label="新刊日历" className="pt-2">
       {!hasPrefs && !loading && (
         <p className="pt-1 text-xs text-[var(--dim)]">
-          还没选偏好，先显示全部。日历按偏好角色、偏好画师和偏好系列补书，点上面「我的偏好」选几个。
+          还没选偏好，先显示全部。日历按偏好角色、偏好画师和偏好系列补书，点「更多」→「我的偏好」选几个。
         </p>
       )}
 
@@ -3878,6 +3918,22 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
                   : "你偏好的角色和画师近期没有还能预定的新刊（已截止预定的不再显示）。每日 09:15 的窗口刷新会自动补；也可在对话里说「帮我更新漫画墙」让 DSH 助手查证写回。"
                 : `日历里暂时没有还能预定的新刊（已截止预定的不再显示）。${closedMarkedCount > 0 ? `另有 ${closedMarkedCount} 本已截止预定的“想预定”不占日历。` : ""}每日 09:15 的窗口刷新会自动补新刊。`}
           </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenPrefs}
+              className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-5 text-sm font-bold"
+            >
+              打开我的偏好
+            </button>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-11 rounded-full border border-[var(--line)] px-5 text-sm font-bold"
+            >
+              刷新本地数据
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -8634,9 +8690,27 @@ const HotComics = memo(function HotComics({
           </button>
         </div>
       ) : items.length === 0 ? (
-        <p className="py-16 text-center text-sm text-[var(--dim)]">
+        <div className="py-16 text-center">
+          <p className="text-sm text-[var(--dim)]">
             还没有热炒记录；在对话里说「帮我更新漫画墙」让 DSH 助手查证写回。
-        </p>
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-11 rounded-full border border-[var(--line)] px-5 text-sm font-bold"
+            >
+              刷新本地数据
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPrefs}
+              className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-5 text-sm font-bold"
+            >
+              打开我的偏好
+            </button>
+          </div>
+        </div>
       ) : (
         <div className="mt-3 flex flex-col gap-3">
           {items.map((item) => (
@@ -8882,18 +8956,27 @@ const MidtownDeals = memo(function MidtownDeals({
                 ? "现在没有命中你偏好或日历的降价，价格以商品页为准。"
                 : "没有符合现在筛选的降价。"}
           </p>
-          {(mineOnly || dealFilterCount > 0) && (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setDealSel({});
-                setMineOnly(false);
-              }}
-              className="mt-4 min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-5 text-sm font-bold"
+              onClick={onRetry}
+              className="min-h-11 rounded-full border border-[var(--line)] px-5 text-sm font-bold"
             >
-              清除筛选，看全部
+              刷新本地数据
             </button>
-          )}
+            {(mineOnly || dealFilterCount > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDealSel({});
+                  setMineOnly(false);
+                }}
+                className="min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-5 text-sm font-bold"
+              >
+                清除筛选，看全部
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
