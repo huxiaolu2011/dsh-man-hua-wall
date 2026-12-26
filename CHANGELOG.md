@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0 — 2026-12-26（本地更新，未发布）
+
+- scheduler state 新增可选 history（最近 30 次）；每次 runJob finally 记录 id/标签/开始结束/成功失败/消息；runJob 原有 running Set 防重入保留；status 中已有 running。
+- 新增 `GET /manhua/api/task-history`：返回 running、jobs（enabled/lastStatus/lastRunAt/nextRunAt/lastMessage）、history、note。
+- AI 调度与费用面板底部新增「后台脚本任务」：显示两任务上次结果/下次时间/失败消息/运行中标记，可刷新状态，可展开最近 8 条历史；明确说明进程内任务锁会跳过重复触发。
+
 ## 1.19.0 — 2026-12-26（本地更新，未发布）
 
 - 页头降密度：默认只显示标题统计、搜索、五 tab、本周处理；刷新数据/外观/我的偏好/AI 调度与费用 + 自动任务说明 + 导出按钮收进「更多」折叠（aria-expanded/aria-controls）。

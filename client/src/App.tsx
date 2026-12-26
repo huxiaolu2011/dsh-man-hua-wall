@@ -5,9 +5,11 @@ import {
   api,
   enrichLocgTitle,
   getAiSchedules,
+  getTaskHistory,
   toggleAiSchedule,
   type AiSchedulesData,
   type ApiResponse,
+  type TaskHistoryData,
 } from "./api";
 import { THEME_LABELS, useMhwTheme } from "./theme";
 import {
@@ -339,6 +341,132 @@ function AiSchedulePanel({ compact = false }: { compact?: boolean }) {
           没切成功：{String((toggle.error as Error)?.message || "未知错误")}
         </p>
       )}
+      <div className="mt-3 border-t border-[var(--line)] pt-2">
+        <TaskHistoryPanel />
+      </div>
+    </div>
+  );
+}
+
+function TaskHistoryPanel() {
+  const query = useQuery<TaskHistoryData>({
+    queryKey: ["task-history"],
+    queryFn: getTaskHistory,
+    staleTime: 15_000,
+    retry: 1,
+    refetchInterval: 30_000,
+  });
+  if (query.isPending) {
+    return <p className="text-xs text-[var(--dim)]">正在读取后台任务运行历史…</p>;
+  }
+  if (query.isError) {
+    return (
+      <p role="alert" className="text-xs font-bold text-[var(--marvel)]">
+        读取后台任务状态失败：{String((query.error as Error)?.message || "未知错误")}
+      </p>
+    );
+  }
+  const data = query.data;
+  if (!data) return null;
+  const runningLabels = data.running.map(
+    (id) => data.jobs.find((job) => job.id === id)?.label ?? id,
+  );
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-xs font-black">后台脚本任务</p>
+        <button
+          type="button"
+          onClick={() => void query.refetch()}
+          className="ml-auto min-h-9 rounded-full border border-[var(--line)] px-2.5 text-xs font-bold"
+        >
+          刷新状态
+        </button>
+      </div>
+      <p className="mt-1 text-[11px] leading-relaxed text-[var(--dim)]">
+        同一任务运行中会跳过重复触发（进程内任务锁）。
+        {runningLabels.length > 0
+          ? ` 运行中：${runningLabels.join("、")}`
+          : " 当前没有脚本任务在跑。"}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {data.jobs.map((job) => {
+          const statusText =
+            job.lastStatus === "running"
+              ? "运行中"
+              : job.lastStatus === "ok"
+                ? "成功"
+                : job.lastStatus === "error"
+                  ? "失败"
+                  : "尚未运行";
+          return (
+            <li
+              key={job.id}
+              className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 text-xs"
+            >
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-bold">{job.label}</span>
+                <span
+                  className={
+                    job.lastStatus === "error"
+                      ? "font-bold text-[var(--marvel)]"
+                      : "font-bold text-[var(--dim)]"
+                  }
+                >
+                  {statusText}
+                </span>
+                {!job.enabled && <span className="text-[var(--dim)]">已停用</span>}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--dim)] tabular-nums">
+                上次 {formatAiScheduleTime(job.lastRunAt)} · 下次{" "}
+                {formatAiScheduleTime(job.nextRunAt)}
+              </p>
+              {job.lastMessage && (
+                <p
+                  className="mt-0.5 break-words text-[11px] leading-relaxed"
+                  title={job.lastMessage}
+                >
+                  {job.lastMessage.length > 240
+                    ? `${job.lastMessage.slice(0, 240)}…`
+                    : job.lastMessage}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <details className="mt-2">
+        <summary className="min-h-9 cursor-pointer text-xs font-bold">
+          最近运行历史（{data.history.length}）
+        </summary>
+        {data.history.length === 0 ? (
+          <p className="mt-1 text-[11px] text-[var(--dim)]">
+            重启后还没有运行记录；下一次封面欠账/中城同步会开始记录。
+          </p>
+        ) : (
+          <ul className="mt-1 flex flex-col gap-1 text-[11px]">
+            {data.history.slice(0, 8).map((run, index) => (
+              <li
+                key={`${run.finishedAt}-${run.id}-${index}`}
+                className="rounded-md border border-[var(--line)] px-2 py-1"
+              >
+                <span className="tabular-nums">
+                  {formatAiScheduleTime(run.finishedAt)}
+                </span>{" "}
+                · <span className="font-bold">{run.label}</span> ·{" "}
+                <span className={run.status === "error" ? "font-bold text-[var(--marvel)]" : "font-bold"}>
+                  {run.status === "ok" ? "成功" : "失败"}
+                </span>
+                <span className="block break-words text-[var(--dim)]">
+                  {run.message.length > 240
+                    ? `${run.message.slice(0, 240)}…`
+                    : run.message}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
     </div>
   );
 }
@@ -2297,7 +2425,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.19.0
+                v1.20.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">

@@ -3821,6 +3821,9 @@ async function enrichLocgTitle(title) {
   });
   return readJsonResponse(res);
 }
+async function getTaskHistory() {
+  return readJsonResponse(await fetch("/manhua/api/task-history"));
+}
 
 // client/src/theme.ts
 var import_react = require("react");
@@ -5739,6 +5742,110 @@ function AiSchedulePanel({ compact = false }) {
     toggle.isError && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { role: "alert", className: "mt-1 text-xs font-bold text-[var(--marvel)]", children: [
       "\u6CA1\u5207\u6210\u529F\uFF1A",
       String(toggle.error?.message || "\u672A\u77E5\u9519\u8BEF")
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-3 border-t border-[var(--line)] pt-2", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(TaskHistoryPanel, {}) })
+  ] });
+}
+function TaskHistoryPanel() {
+  const query = useQuery({
+    queryKey: ["task-history"],
+    queryFn: getTaskHistory,
+    staleTime: 15e3,
+    retry: 1,
+    refetchInterval: 3e4
+  });
+  if (query.isPending) {
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-xs text-[var(--dim)]", children: "\u6B63\u5728\u8BFB\u53D6\u540E\u53F0\u4EFB\u52A1\u8FD0\u884C\u5386\u53F2\u2026" });
+  }
+  if (query.isError) {
+    return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { role: "alert", className: "text-xs font-bold text-[var(--marvel)]", children: [
+      "\u8BFB\u53D6\u540E\u53F0\u4EFB\u52A1\u72B6\u6001\u5931\u8D25\uFF1A",
+      String(query.error?.message || "\u672A\u77E5\u9519\u8BEF")
+    ] });
+  }
+  const data = query.data;
+  if (!data) return null;
+  const runningLabels = data.running.map(
+    (id) => data.jobs.find((job) => job.id === id)?.label ?? id
+  );
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "text-xs font-black", children: "\u540E\u53F0\u811A\u672C\u4EFB\u52A1" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        "button",
+        {
+          type: "button",
+          onClick: () => void query.refetch(),
+          className: "ml-auto min-h-9 rounded-full border border-[var(--line)] px-2.5 text-xs font-bold",
+          children: "\u5237\u65B0\u72B6\u6001"
+        }
+      )
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 text-[11px] leading-relaxed text-[var(--dim)]", children: [
+      "\u540C\u4E00\u4EFB\u52A1\u8FD0\u884C\u4E2D\u4F1A\u8DF3\u8FC7\u91CD\u590D\u89E6\u53D1\uFF08\u8FDB\u7A0B\u5185\u4EFB\u52A1\u9501\uFF09\u3002",
+      runningLabels.length > 0 ? ` \u8FD0\u884C\u4E2D\uFF1A${runningLabels.join("\u3001")}` : " \u5F53\u524D\u6CA1\u6709\u811A\u672C\u4EFB\u52A1\u5728\u8DD1\u3002"
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "mt-2 flex flex-col gap-1.5", children: data.jobs.map((job) => {
+      const statusText = job.lastStatus === "running" ? "\u8FD0\u884C\u4E2D" : job.lastStatus === "ok" ? "\u6210\u529F" : job.lastStatus === "error" ? "\u5931\u8D25" : "\u5C1A\u672A\u8FD0\u884C";
+      return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        "li",
+        {
+          className: "rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2 text-xs",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "flex flex-wrap items-baseline gap-x-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: job.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "span",
+                {
+                  className: job.lastStatus === "error" ? "font-bold text-[var(--marvel)]" : "font-bold text-[var(--dim)]",
+                  children: statusText
+                }
+              ),
+              !job.enabled && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[var(--dim)]", children: "\u5DF2\u505C\u7528" })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-0.5 text-[11px] text-[var(--dim)] tabular-nums", children: [
+              "\u4E0A\u6B21 ",
+              formatAiScheduleTime(job.lastRunAt),
+              " \xB7 \u4E0B\u6B21",
+              " ",
+              formatAiScheduleTime(job.nextRunAt)
+            ] }),
+            job.lastMessage && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "p",
+              {
+                className: "mt-0.5 break-words text-[11px] leading-relaxed",
+                title: job.lastMessage,
+                children: job.lastMessage.length > 240 ? `${job.lastMessage.slice(0, 240)}\u2026` : job.lastMessage
+              }
+            )
+          ]
+        },
+        job.id
+      );
+    }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("details", { className: "mt-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("summary", { className: "min-h-9 cursor-pointer text-xs font-bold", children: [
+        "\u6700\u8FD1\u8FD0\u884C\u5386\u53F2\uFF08",
+        data.history.length,
+        "\uFF09"
+      ] }),
+      data.history.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-[11px] text-[var(--dim)]", children: "\u91CD\u542F\u540E\u8FD8\u6CA1\u6709\u8FD0\u884C\u8BB0\u5F55\uFF1B\u4E0B\u4E00\u6B21\u5C01\u9762\u6B20\u8D26/\u4E2D\u57CE\u540C\u6B65\u4F1A\u5F00\u59CB\u8BB0\u5F55\u3002" }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("ul", { className: "mt-1 flex flex-col gap-1 text-[11px]", children: data.history.slice(0, 8).map((run, index) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        "li",
+        {
+          className: "rounded-md border border-[var(--line)] px-2 py-1",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tabular-nums", children: formatAiScheduleTime(run.finishedAt) }),
+            " ",
+            "\xB7 ",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: run.label }),
+            " \xB7",
+            " ",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: run.status === "error" ? "font-bold text-[var(--marvel)]" : "font-bold", children: run.status === "ok" ? "\u6210\u529F" : "\u5931\u8D25" }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "block break-words text-[var(--dim)]", children: run.message.length > 240 ? `${run.message.slice(0, 240)}\u2026` : run.message })
+          ]
+        },
+        `${run.finishedAt}-${run.id}-${index}`
+      )) })
     ] })
   ] });
 }
@@ -7264,7 +7371,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.19.0"
+                    children: "v1.20.0"
                   }
                 )
               ] }),

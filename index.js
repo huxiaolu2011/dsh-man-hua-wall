@@ -366,7 +366,7 @@ export function apply(ctx) {
             return sendJson(res, 200, {
               ok: true,
               name,
-              version: "1.19.0",
+              version: "1.20.0",
               actions: Object.keys(rt.actions).length,
               dataDir: rt.paths.dataDir,
               dbFile: rt.paths.dbFile,
@@ -462,6 +462,29 @@ export function apply(ctx) {
             } finally {
               locgEnrichInFlight.delete(title);
             }
+          }
+
+          if (method === "GET" && pathname === "/api/task-history") {
+            if (!scheduler) {
+              return sendJson(res, 503, {
+                error: "后台定时器还没就绪，请稍后再试。",
+              });
+            }
+            const status = scheduler.status();
+            return sendJson(res, 200, {
+              running: status.running,
+              jobs: Object.values(status.jobs ?? {}).map((job) => ({
+                id: job.id,
+                label: job.label,
+                enabled: job.enabled,
+                lastStatus: job.lastStatus,
+                lastRunAt: job.lastRunAt,
+                nextRunAt: job.nextRunAt,
+                lastMessage: job.lastMessage,
+              })),
+              history: (status.history ?? []).slice(-30).reverse(),
+              note: status.note,
+            });
           }
 
           const actionMatch = /^\/api\/actions\/([^/]+)$/.exec(pathname);

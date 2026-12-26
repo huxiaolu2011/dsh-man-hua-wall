@@ -78,3 +78,33 @@ export async function enrichLocgTitle(title: string): Promise<LocgEnrichResult> 
   });
   return readJsonResponse(res) as Promise<LocgEnrichResult>;
 }
+
+export type TaskHistoryJob = {
+  id: string;
+  label: string;
+  enabled: boolean;
+  lastStatus: string | null;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastMessage: string | null;
+};
+
+export type TaskHistoryRun = {
+  id: string;
+  label: string;
+  startedAt: string;
+  finishedAt: string;
+  status: "ok" | "error";
+  message: string;
+};
+
+export type TaskHistoryData = {
+  running: string[];
+  jobs: TaskHistoryJob[];
+  history: TaskHistoryRun[];
+  note: string;
+};
+
+export async function getTaskHistory(): Promise<TaskHistoryData> {
+  return readJsonResponse(await fetch("/manhua/api/task-history")) as Promise<TaskHistoryData>;
+}

@@ -42,6 +42,16 @@ export interface SchedulerState {
   initializedAt: string;
   updatedAt: string;
   jobs: Record<ScheduledJobId, ScheduledJobState>;
+  history?: ScheduledJobRun[];
+}
+
+export interface ScheduledJobRun {
+  id: ScheduledJobId;
+  label: string;
+  startedAt: string;
+  finishedAt: string;
+  status: "ok" | "error";
+  message: string;
 }
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -226,6 +236,9 @@ export function startManhuaScheduler(
       if (job.extraTimes === undefined && def.extraTimes) job.extraTimes = [...def.extraTimes];
       job.enabled = job.enabled !== false;
     }
+    state.history = Array.isArray(state.history)
+      ? state.history.slice(-30)
+      : [];
   } else {
     const jobs = {} as Record<ScheduledJobId, ScheduledJobState>;
     for (const def of JOB_DEFAULTS) jobs[def.id] = defaultJob(def.id, nowMs);
@@ -235,6 +248,7 @@ export function startManhuaScheduler(
       initializedAt: new Date(nowMs).toISOString(),
       updatedAt: new Date(nowMs).toISOString(),
       jobs,
+      history: [],
     };
   }
 
@@ -295,6 +309,7 @@ export function startManhuaScheduler(
     }
     running.add(id);
     const job = state.jobs[id];
+    const startedAt = new Date().toISOString();
     job.lastStatus = "running";
     job.lastRunAt = new Date().toISOString();
     job.lastMessage = "running";
@@ -325,6 +340,17 @@ export function startManhuaScheduler(
     } finally {
       running.delete(id);
       job.lastRunAt = new Date().toISOString();
+      state.history = [
+        ...(state.history ?? []),
+        {
+          id,
+          label: job.label,
+          startedAt,
+          finishedAt: job.lastRunAt,
+          status: job.lastStatus === "ok" ? "ok" : "error",
+          message: String(job.lastMessage ?? "").slice(0, 1200),
+        },
+      ].slice(-30);
       schedule(id);
       // Persist after scheduling so nextRunAt in scheduler.json reflects the
       // new next occurrence, not the firing time that just passed.

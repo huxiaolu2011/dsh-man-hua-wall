@@ -30107,6 +30107,7 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
       if (job.extraTimes === void 0 && def.extraTimes) job.extraTimes = [...def.extraTimes];
       job.enabled = job.enabled !== false;
     }
+    state.history = Array.isArray(state.history) ? state.history.slice(-30) : [];
   } else {
     const jobs = {};
     for (const def of JOB_DEFAULTS) jobs[def.id] = defaultJob(def.id, nowMs);
@@ -30115,7 +30116,8 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
       timezone: "Asia/Shanghai",
       initializedAt: new Date(nowMs).toISOString(),
       updatedAt: new Date(nowMs).toISOString(),
-      jobs
+      jobs,
+      history: []
     };
   }
   function persist() {
@@ -30167,6 +30169,7 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
     }
     running.add(id);
     const job = state.jobs[id];
+    const startedAt = (/* @__PURE__ */ new Date()).toISOString();
     job.lastStatus = "running";
     job.lastRunAt = (/* @__PURE__ */ new Date()).toISOString();
     job.lastMessage = "running";
@@ -30195,6 +30198,17 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
     } finally {
       running.delete(id);
       job.lastRunAt = (/* @__PURE__ */ new Date()).toISOString();
+      state.history = [
+        ...state.history ?? [],
+        {
+          id,
+          label: job.label,
+          startedAt,
+          finishedAt: job.lastRunAt,
+          status: job.lastStatus === "ok" ? "ok" : "error",
+          message: String(job.lastMessage ?? "").slice(0, 1200)
+        }
+      ].slice(-30);
       schedule(id);
       persist();
     }
