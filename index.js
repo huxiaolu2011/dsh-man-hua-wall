@@ -292,6 +292,7 @@ export function apply(ctx) {
   const dataDir = resolveDataDir();
   const runtimePromise = createRuntime({ packageRoot: PACKAGE_ROOT, dataDir });
   let scheduler = null;
+  let scheduleService = null;
   // Surface startup failures in the DSH log immediately.
   runtimePromise.then(
     (rt) => {
@@ -320,6 +321,7 @@ export function apply(ctx) {
   // 三条 AI 调度跟随插件生命周期：用 DSH 的 Host ctx.schedule 注册/激活，
   // 卸载时删除。调度动作本身不调用模型；只会在到点新建会话时消耗 token。
   ctx.inject(["schedule"], (inner) => {
+    scheduleService = inner.schedule;
     const synced = ensureManagedAiSchedules(
       inner.schedule,
       (...a) => console.log("[man-hua schedule]", ...a),
@@ -337,6 +339,7 @@ export function apply(ctx) {
       ).catch(
         (error) => console.error("[man-hua schedule] 清理 AI 调度失败:", error),
       );
+      if (scheduleService === inner.schedule) scheduleService = null;
     });
   });
 
@@ -362,7 +365,7 @@ export function apply(ctx) {
             return sendJson(res, 200, {
               ok: true,
               name,
-              version: "1.13.0",
+              version: "1.14.0",
               actions: Object.keys(rt.actions).length,
               dataDir: rt.paths.dataDir,
               dbFile: rt.paths.dbFile,
@@ -373,6 +376,69 @@ export function apply(ctx) {
           if (method === "GET" && pathname === "/api/actions") {
             const rt = await getRuntime();
             return sendJson(res, 200, rt.listActions());
+          }
+
+          const listManagedSchedules = async () => {
+            const all = await scheduleService.list({ limit: 500 });
+            const titles = new Set(MANAGED_AI_SCHEDULES.map((def) => def.title));
+            const tasks = (all?.items ?? [])
+              .filter((task) => titles.has(task.title))
+              .map((task) => ({
+                id: task.id,
+                title: task.title,
+                status: task.status,
+                scheduledAt: task.scheduledAt ?? null,
+                updatedAt: task.updatedAt ?? null,
+              }));
+            return {
+              optIn: readAiScheduleOptIn(dataDir),
+              allActive: tasks.length > 0 && tasks.every((task) => task.status === "active"),
+              tasks,
+            };
+          };
+
+          if (method === "GET" && pathname === "/api/ai-schedules") {
+            if (!scheduleService) {
+              return sendJson(res, 503, { error: "调度服务还没就绪，请稍后再试。", tasks: [] });
+            }
+            return sendJson(res, 200, await listManagedSchedules());
+          }
+
+          if (method === "POST" && pathname === "/api/ai-schedules/toggle") {
+            if (!scheduleService) {
+              return sendJson(res, 503, { error: "调度服务还没就绪，请稍后再试。" });
+            }
+            const body = await readJsonBody(req);
+            const active = body?.active;
+            if (typeof active !== "boolean") {
+              return sendJson(res, 400, { error: "active 必须是 true 或 false" });
+            }
+            const all = await scheduleService.list({ limit: 500 });
+            const titles = new Set(MANAGED_AI_SCHEDULES.map((def) => def.title));
+            const managed = (all?.items ?? []).filter((task) => titles.has(task.title));
+            const targets =
+              body?.all === true
+                ? managed
+                : managed.filter((task) => task.id === body?.id);
+            if (body?.all !== true && targets.length === 0) {
+              return sendJson(res, 404, { error: "没有找到这条漫画墙 AI 调度" });
+            }
+            for (const task of targets) {
+              if ((task.status === "active") === active) continue;
+              await scheduleService.edit({
+                id: task.id,
+                action: "update",
+                patch: { active },
+              });
+            }
+            const after = await scheduleService.list({ limit: 500 });
+            const afterManaged = (after?.items ?? []).filter((task) => titles.has(task.title));
+            writeAiScheduleOptIn(
+              dataDir,
+              afterManaged.length > 0 &&
+                afterManaged.every((task) => task.status === "active"),
+            );
+            return sendJson(res, 200, await listManagedSchedules());
           }
 
           const actionMatch = /^\/api\/actions\/([^/]+)$/.exec(pathname);

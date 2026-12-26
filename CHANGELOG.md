@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 — 2026-12-26（本地更新，未发布）
+
+- 新用户空墙时显示 3 步引导（选偏好 / AI 调度与费用 / 去收藏手动添加），可跳过；跳过状态存 localStorage `comic-wall-onboarding-dismissed-v1`。
+- 页头新增「AI 调度与费用」面板：显示三条任务状态、下次时间、单条启用/暂停、全部开启/暂停；成本明示（满周约 42–91 万 token，登记 0 token，DSH 关闭不跑）。新增同源 API：`GET /manhua/api/ai-schedules`、`POST /manhua/api/ai-schedules/toggle`。
+- Token 估算页脚现在显示真实开启条数，不再固定写“调度暂停”。
+
 ## 1.13.0 — 2026-12-26（本地更新，未发布）
 
 - 已收藏排序升级：系列（默认）、字母 A–Z、位置、升值、讨论度、入手价、收藏日期；选择写入 localStorage 键 `comic-wall-collection-sort`。

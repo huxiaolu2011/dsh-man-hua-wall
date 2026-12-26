@@ -1,7 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaTopScrim } from "./shim";
-import { api, type ApiResponse } from "./api";
+import {
+  api,
+  getAiSchedules,
+  toggleAiSchedule,
+  type AiSchedulesData,
+  type ApiResponse,
+} from "./api";
 import { THEME_LABELS, useMhwTheme } from "./theme";
 import {
   ShareCardButton,
@@ -81,13 +87,21 @@ const TOKEN_ESTIMATE_ROWS: {
 
 function TokenEstimateFooter() {
   const [open, setOpen] = useState(false);
+  const schedules = useQuery({
+    queryKey: ["ai-schedules"],
+    queryFn: getAiSchedules,
+    staleTime: 20_000,
+    retry: 1,
+  });
+  const activeCount =
+    schedules.data?.tasks.filter((task) => task.status === "active").length ?? null;
   return (
     <footer className="mt-10 border-t border-[var(--line)] pt-1">
       <button
         type="button"
         aria-expanded={open}
         aria-controls="ai-token-estimate"
-        aria-label={`AI 预计用量约 42 到 91 万 token 每周，按自动调度满周粗估；当前调度暂停时实际为 0。${open ? "收起" : "展开"}每项明细`}
+        aria-label={`AI 预计用量约 42 到 91 万 token 每周，按自动调度满周粗估；当前开启 ${activeCount ?? "读取中"}/3 条。${open ? "收起" : "展开"}每项明细`}
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1.5 text-[13px] text-[var(--dim)] tabular-nums"
       >
@@ -95,7 +109,9 @@ function TokenEstimateFooter() {
         <span className="font-bold whitespace-nowrap text-[var(--text)]">
           约 42–91 万 token/周
         </span>
-        <span aria-hidden="true">· 满周估算 · 暂停时实际 0 {open ? "▾" : "▸"}</span>
+        <span aria-hidden="true">
+          · 当前开启 {activeCount ?? "…"}/3 · 满周估算 {open ? "▾" : "▸"}
+        </span>
       </button>
       {open && (
         <div
@@ -138,11 +154,225 @@ function TokenEstimateFooter() {
           </div>
           <p className="mt-2 text-[13px] font-bold tabular-nums">折算每月约 180–390 万 token（按 4.3 周）</p>
           <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--dim)]">
-            按三条 DSH 自动调度恢复后的满周粗估；目前调度仍暂停，所以这不是当前已发生的用量。讨论度查证、封面目检和推荐文案占大头；脚本化的封面 / 中城 / 页面刷新不耗 AI。手动 AI 调研按需另算，不计入周/月合计。量级估算，不是实测账单。
+            按三条 DSH 自动调度的满周粗估；当前开启 {activeCount ?? "…"}/3 条（未开启的任务不计费）。讨论度查证、封面目检和推荐文案占大头；脚本化的封面 / 中城 / 页面刷新不耗 AI。手动 AI 调研按需另算，不计入周/月合计。量级估算，不是实测账单。
           </p>
         </div>
       )}
     </footer>
+  );
+}
+
+function formatAiScheduleTime(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Intl.DateTimeFormat("zh-CN", {
+      timeZone: "Asia/Shanghai",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+function AiSchedulePanel({ compact = false }: { compact?: boolean }) {
+  const queryClient = useQueryClient();
+  const schedules = useQuery<AiSchedulesData>({
+    queryKey: ["ai-schedules"],
+    queryFn: getAiSchedules,
+    staleTime: 20_000,
+    retry: 1,
+  });
+  const toggle = useMutation({
+    mutationFn: toggleAiSchedule,
+    onSuccess: (data) => queryClient.setQueryData(["ai-schedules"], data),
+  });
+  const data = schedules.data;
+  const activeCount =
+    data?.tasks.filter((task) => task.status === "active").length ?? 0;
+  const busy = toggle.isPending;
+
+  if (schedules.isPending) {
+    return <p className="text-xs text-[var(--dim)]">正在读取 AI 调度状态…</p>;
+  }
+  if (schedules.isError) {
+    return (
+      <div role="alert" className="rounded-lg border border-[var(--line)] p-2 text-xs">
+        <p>读不到调度状态：{String((schedules.error as Error)?.message || "未知错误")}</p>
+        <button
+          type="button"
+          onClick={() => void schedules.refetch()}
+          className="mt-1 min-h-9 rounded-full border border-[var(--line)] px-3 font-bold"
+        >
+          重试
+        </button>
+      </div>
+    );
+  }
+  if (!data) return null;
+
+  return (
+    <div className={compact ? "" : "rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-black">
+          AI 调度 <span className="tabular-nums">{activeCount}/{data.tasks.length}</span> 开启
+        </p>
+        <button
+          type="button"
+          disabled={busy || data.tasks.length === 0}
+          onClick={() =>
+            toggle.mutate({ all: true, active: !data.allActive })
+          }
+          className="ml-auto min-h-9 rounded-full border border-[var(--line)] px-3 text-xs font-bold disabled:opacity-60"
+        >
+          {data.allActive ? "全部暂停" : "全部开启"}
+        </button>
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+        满周粗估 42–91 万 token；调度登记本身 0 token，到点新建会话才计费。DSH 不打开时不跑。
+      </p>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {data.tasks.map((task) => {
+          const active = task.status === "active";
+          return (
+            <li
+              key={task.id}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2"
+            >
+              <span className="min-w-0 flex-1 text-xs">
+                <span className="block font-bold">{task.title}</span>
+                <span className="text-[var(--dim)]">
+                  {active ? "已开启" : "已暂停"} · 下次 {formatAiScheduleTime(task.scheduledAt)}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={`${active ? "暂停" : "启用"} ${task.title}`}
+                onClick={() => toggle.mutate({ id: task.id, active: !active })}
+                className="min-h-9 shrink-0 rounded-full border border-[var(--line)] px-3 text-xs font-bold disabled:opacity-60"
+              >
+                {active ? "暂停" : "启用"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {toggle.isError && (
+        <p role="alert" className="mt-1 text-xs font-bold text-[var(--marvel)]">
+          没切成功：{String((toggle.error as Error)?.message || "未知错误")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const ONBOARDING_KEY = "comic-wall-onboarding-dismissed-v1";
+
+function dismissOnboarding() {
+  try {
+    window.localStorage.setItem(ONBOARDING_KEY, "1");
+  } catch {
+    /* storage denied: skip persists only for this visit */
+  }
+}
+
+function OnboardingGuide({
+  onClose,
+  onOpenPreferences,
+  onOpenFavorites,
+}: {
+  onClose: () => void;
+  onOpenPreferences: () => void;
+  onOpenFavorites: () => void;
+}) {
+  const [step, setStep] = useState(1);
+  const close = () => {
+    dismissOnboarding();
+    onClose();
+  };
+  const titles = ["选几本你喜欢的", "AI 推荐要花多少", "从收藏开始用"];
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mhw-onboarding-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3"
+    >
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[var(--ink)] bg-[var(--surface)] p-4 shadow-xl">
+        <div className="flex items-center gap-2">
+          <h2 id="mhw-onboarding-title" className="font-display text-lg">
+            第一次用漫画墙
+          </h2>
+          <span className="text-xs text-[var(--dim)] tabular-nums">第 {step}/3 步</span>
+          <button
+            type="button"
+            onClick={close}
+            className="ml-auto min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold"
+          >
+            跳过引导
+          </button>
+        </div>
+        <p className="mt-1 text-sm font-bold">{titles[step - 1]}</p>
+        {step === 1 && (
+          <div className="mt-2 text-sm leading-relaxed">
+            <p>
+              在「我的偏好」里选角色、画师或系列，日历才会按你的兴趣补新刊，推荐也会优先命中。之后随时可以再加或取消。
+            </p>
+            <button
+              type="button"
+              onClick={onOpenPreferences}
+              className="mt-2 min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-4 text-sm font-bold"
+            >
+              打开我的偏好
+            </button>
+          </div>
+        )}
+        {step === 2 && (
+          <div className="mt-2 text-sm leading-relaxed">
+            <p>每日推荐 / 窗口 / 周报默认暂停。要启用 AI 才需要开，按满周估算约 42–91 万 token；下面可单条或全部开关。</p>
+            <div className="mt-2">
+              <AiSchedulePanel compact />
+            </div>
+          </div>
+        )}
+        {step === 3 && (
+          <div className="mt-2 text-sm leading-relaxed">
+            <p>
+              不用等 AI：进入「已收藏」，点「＋ 手动添加」录入自己的书；书名支持模糊联想，也可以之后补封面、价格和状态。
+            </p>
+            <button
+              type="button"
+              onClick={onOpenFavorites}
+              className="mt-2 min-h-11 rounded-full border border-[var(--ink)] bg-[var(--chip)] px-4 text-sm font-bold"
+            >
+              去已收藏 / 手动添加
+            </button>
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={() => setStep((value) => value - 1)}
+              className="min-h-11 rounded-full border border-[var(--line)] px-4 text-sm font-bold"
+            >
+              上一步
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => (step < 3 ? setStep((value) => value + 1) : close())}
+            className="ml-auto min-h-11 rounded-full border border-[var(--ink)] bg-[var(--accent)] px-4 text-sm font-bold text-[var(--on-accent)]"
+          >
+            {step < 3 ? "下一步" : "开始使用"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1295,6 +1525,9 @@ export function App() {
   const [prefError, setPrefError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState("");
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideChecked, setGuideChecked] = useState(false);
   const refreshTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(refreshTimer.current), []);
   // 键盘：/ 聚焦推荐墙搜索，Esc 清空（只在输入框里时）。
@@ -1450,6 +1683,20 @@ export function App() {
   const artistPrefCount = prefs.artists.length;
   const seriesPrefCount = prefs.series.length;
   const prefCount = characterPrefCount + artistPrefCount + seriesPrefCount;
+  useEffect(() => {
+    if (guideChecked || !wall.data || !releases.data) return;
+    setGuideChecked(true);
+    let dismissed = false;
+    try {
+      dismissed = window.localStorage.getItem(ONBOARDING_KEY) === "1";
+    } catch {
+      /* storage denied: treat as not dismissed for this visit */
+    }
+    if (dismissed) return;
+    const empty =
+      wall.data.items.length === 0 && releases.data.items.length === 0;
+    if (empty && prefCount === 0) setGuideOpen(true);
+  }, [guideChecked, wall.data, releases.data, prefCount]);
   const selected = items.find((item) => item.id === selectedId) ?? null;
 
   const favoriteCharacters = useMemo(
@@ -1913,7 +2160,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.13.0
+                v1.14.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2010,8 +2257,22 @@ export function App() {
                 </>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setAiPanelOpen((value) => !value)}
+              aria-expanded={aiPanelOpen}
+              aria-label="打开或收起 AI 调度与费用"
+              className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap"
+            >
+              AI 调度与费用
+            </button>
           </div>
         </section>
+        {aiPanelOpen && (
+          <div className="mt-2">
+            <AiSchedulePanel />
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs leading-relaxed text-[var(--dim)]">
           <p>
             DSH 自动任务（以实际调度为准）：每天 08:22 推荐 · 09:15 窗口/讨论度/升值 · 周四 14:32 周报
@@ -2521,6 +2782,21 @@ export function App() {
           onOpenSeries={(name) => {
             setPrefsOpen(false);
             setKeySeries(name);
+          }}
+        />
+      )}
+
+      {guideOpen && (
+        <OnboardingGuide
+          onClose={() => setGuideOpen(false)}
+          onOpenPreferences={() => {
+            setGuideOpen(false);
+            setPrefsOpen(true);
+          }}
+          onOpenFavorites={() => {
+            dismissOnboarding();
+            setGuideOpen(false);
+            openTab("favorites");
           }}
         />
       )}

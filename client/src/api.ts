@@ -21,3 +21,42 @@ async function call(name: string, args: unknown) {
 export const api = new Proxy({} as { [K in keyof Actions]: (args: ApiRequest<unknown, K>) => Promise<ApiResponse<unknown, K>> }, {
   get: (_t, prop: string) => (args: unknown) => call(prop, args),
 });
+
+export type AiScheduleTask = {
+  id: string;
+  title: string;
+  status: string;
+  scheduledAt: string | null;
+  updatedAt: string | null;
+};
+
+export type AiSchedulesData = {
+  optIn: boolean;
+  allActive: boolean;
+  tasks: AiScheduleTask[];
+};
+
+async function readJsonResponse(res: Response) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as any)?.error || `请求失败 (${res.status})`);
+  }
+  return data;
+}
+
+export async function getAiSchedules(): Promise<AiSchedulesData> {
+  return readJsonResponse(await fetch("/manhua/api/ai-schedules")) as Promise<AiSchedulesData>;
+}
+
+export async function toggleAiSchedule(input: {
+  id?: string;
+  all?: boolean;
+  active: boolean;
+}): Promise<AiSchedulesData> {
+  const res = await fetch("/manhua/api/ai-schedules/toggle", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return readJsonResponse(res) as Promise<AiSchedulesData>;
+}
