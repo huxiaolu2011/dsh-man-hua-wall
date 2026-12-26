@@ -1912,7 +1912,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.12.0
+                v1.12.1
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -4330,11 +4330,23 @@ function ManualCollectionForm({
   const [publisherQuery, setPublisherQuery] = useState("");
   const [seriesQuery, setSeriesQuery] = useState("");
   const [titleSuggestionsOpen, setTitleSuggestionsOpen] = useState(false);
+  const [titleSuggestionIndex, setTitleSuggestionIndex] = useState(-1);
   const titleSuggestions = buildTitleSuggestions(
     titleQuery,
     queryClient.getQueryData<ReleasesData>(["releases"]),
     queryClient.getQueryData<Wall>(["recommendations"]),
   );
+  const pickTitleSuggestion = (suggestion: TitleSuggestion) => {
+    setTitleQuery(suggestion.value);
+    if (!publisherQuery.trim() && suggestion.publisher) {
+      setPublisherQuery(suggestion.publisher);
+    }
+    if (!seriesQuery.trim() && suggestion.series) {
+      setSeriesQuery(suggestion.series);
+    }
+    setTitleSuggestionsOpen(false);
+    setTitleSuggestionIndex(-1);
+  };
   const fieldClass =
     "mt-1 block min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--text)]";
   return (
@@ -4476,6 +4488,7 @@ function ManualCollectionForm({
             onChange={(event) => {
               const value = event.target.value;
               setTitleQuery(value);
+              setTitleSuggestionIndex(-1);
               setTitleSuggestionsOpen(
                 normalizeSearchText(value).length >= 2 && value.length > 0,
               );
@@ -4484,10 +4497,39 @@ function ManualCollectionForm({
               if (normalizeSearchText(titleQuery).length >= 2) {
                 setTitleSuggestionsOpen(true);
               }
+              setTitleSuggestionIndex(-1);
+            }}
+            onKeyDown={(event) => {
+              if (!titleSuggestionsOpen || titleSuggestions.length === 0) return;
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setTitleSuggestionIndex((index) =>
+                  index < 0 ? 0 : (index + 1) % titleSuggestions.length,
+                );
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setTitleSuggestionIndex((index) =>
+                  index <= 0 ? titleSuggestions.length - 1 : index - 1,
+                );
+              } else if (event.key === "Enter" && titleSuggestionIndex >= 0) {
+                event.preventDefault();
+                pickTitleSuggestion(titleSuggestions[titleSuggestionIndex]!);
+              } else if (event.key === "Escape") {
+                setTitleSuggestionsOpen(false);
+                setTitleSuggestionIndex(-1);
+              }
             }}
             placeholder="如 Chainkata #3 / 输入 Abs 或 绝对超"
             aria-label="书名，输入时显示模糊联想"
+            role="combobox"
             aria-autocomplete="list"
+            aria-expanded={titleSuggestionsOpen && titleSuggestions.length > 0}
+            aria-controls="title-suggestion-listbox"
+            aria-activedescendant={
+              titleSuggestionsOpen && titleSuggestionIndex >= 0
+                ? `title-suggestion-option-${titleSuggestionIndex}`
+                : undefined
+            }
             className={fieldClass}
           />
         </label>
@@ -4497,27 +4539,23 @@ function ManualCollectionForm({
               模糊联想 · 点一行回填书名
             </p>
             <div
+              id="title-suggestion-listbox"
               role="listbox"
               aria-label="书名模糊联想"
               className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--bg)] p-1"
             >
-              {titleSuggestions.map((suggestion) => (
+              {titleSuggestions.map((suggestion, index) => (
                 <button
                   key={suggestion.key}
                   type="button"
+                  id={`title-suggestion-option-${index}`}
                   role="option"
-                  aria-selected={false}
-                  onClick={() => {
-                    setTitleQuery(suggestion.value);
-                    if (!publisherQuery.trim() && suggestion.publisher) {
-                      setPublisherQuery(suggestion.publisher);
-                    }
-                    if (!seriesQuery.trim() && suggestion.series) {
-                      setSeriesQuery(suggestion.series);
-                    }
-                    setTitleSuggestionsOpen(false);
-                  }}
-                  className="flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1 text-left hover:bg-[var(--chip)]"
+                  aria-selected={index === titleSuggestionIndex}
+                  onMouseEnter={() => setTitleSuggestionIndex(index)}
+                  onClick={() => pickTitleSuggestion(suggestion)}
+                  className={`flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1 text-left ${
+                    index === titleSuggestionIndex ? "bg-[var(--chip)]" : "hover:bg-[var(--chip)]"
+                  }`}
                 >
                   <span className="text-sm font-bold text-[var(--text)]">
                     {suggestion.label}
