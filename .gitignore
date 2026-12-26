@@ -10,6 +10,8 @@ Thumbs.db
 *.bak
 *.tsbuildinfo
 coverage/
+__pycache__/
+*.pyc
 
 # Local-only content: private notes, screenshots, personal seed data,
 # image assets and intermediate build output stay on this machine.
