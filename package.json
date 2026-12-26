@@ -1,6 +1,6 @@
 {
   "name": "dsh-man-hua-wall",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "private": true,
   "type": "module",
   "description": "漫画推荐墙 — a DSH sidebar plugin for comic recommendations, a FOC calendar, Midtown deals and a local collection ledger.",

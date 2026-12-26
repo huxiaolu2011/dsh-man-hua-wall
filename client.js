@@ -8115,7 +8115,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.23.1"
+                    children: "v1.24.0"
                   }
                 )
               ] }),
