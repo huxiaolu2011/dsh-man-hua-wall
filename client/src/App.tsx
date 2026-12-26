@@ -28,6 +28,11 @@ import {
   type PrefGroup,
   type PrefType,
 } from "./preferences";
+import {
+  normalizeSearchText,
+  rankSearch,
+  searchTierForFields,
+} from "./search-match";
 
 type Wall = ApiResponse<typeof api, "list_recommendations">;
 type Comic = Wall["items"][number];
@@ -1574,8 +1579,6 @@ export function App() {
   const globalQueryText = globalQuery.trim().toLowerCase();
   const globalGroups = useMemo(() => {
     if (!globalQueryText) return [];
-    const hit = (...values: (string | null | undefined)[]) =>
-      values.some((value) => (value ?? "").toLowerCase().includes(globalQueryText));
     const groups: {
       label: string;
       total: number;
@@ -1584,9 +1587,17 @@ export function App() {
       {
         label: "推荐墙",
         ...(() => {
-          const found = items.filter((item) =>
-            hit(item.title_zh, item.title_en, item.creators, item.characters.join(" "), item.artist, item.reason, item.synopsis),
-          );
+          const found = rankSearch(globalQueryText, items, (item) => [
+            item.title_zh,
+            item.title_en,
+            item.creators,
+            item.characters.join(" "),
+            item.artist,
+            item.reason,
+            item.synopsis,
+            item.start_from,
+            item.publisher,
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((item) => ({
@@ -1605,9 +1616,10 @@ export function App() {
       {
         label: "中城降价",
         ...(() => {
-          const found = (deals.data?.deals ?? []).filter((deal) =>
-            hit(deal.title, deal.publisher_label),
-          );
+          const found = rankSearch(globalQueryText, deals.data?.deals ?? [], (deal) => [
+            deal.title,
+            deal.publisher_label,
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((deal) => ({
@@ -1625,7 +1637,9 @@ export function App() {
       {
         label: "近期热炒",
         ...(() => {
-          const found = (hot.data?.items ?? []).filter((comic) => hit(comic.title));
+          const found = rankSearch(globalQueryText, hot.data?.items ?? [], (comic) => [
+            comic.title,
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((comic) => ({
@@ -1643,8 +1657,18 @@ export function App() {
       {
         label: "新刊",
         ...(() => {
-          const found = (releases.data?.items ?? []).filter((item) =>
-            hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators),
+          const found = rankSearch(
+            globalQueryText,
+            releases.data?.items ?? [],
+            (item) => [
+              item.title,
+              item.publisher_label,
+              item.character,
+              item.series_preference,
+              item.artist_preference,
+              item.creators,
+              item.note,
+            ],
           );
           return {
             total: found.length,
@@ -1663,10 +1687,18 @@ export function App() {
       {
         label: "已收藏",
         ...(() => {
-          const found = (releases.data?.items ?? []).filter(
-            (item) =>
-              purchasedCount(item) > 0 &&
-              hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators),
+          const found = rankSearch(
+            globalQueryText,
+            (releases.data?.items ?? []).filter((item) => purchasedCount(item) > 0),
+            (item) => [
+              item.title,
+              item.publisher_label,
+              item.character,
+              item.series_preference,
+              item.artist_preference,
+              item.creators,
+              item.note,
+            ],
           );
           return {
             total: found.length,
@@ -1880,7 +1912,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.11.0
+                v1.12.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -4169,6 +4201,8 @@ type TitleSuggestion = {
   label: string;
   sub: string;
   aliases: string[];
+  publisher?: string;
+  series?: string;
 };
 
 const TITLE_SUGGESTION_ALIASES = [
@@ -4180,61 +4214,38 @@ const TITLE_SUGGESTION_ALIASES = [
   { en: "Absolute Martian Manhunter", zh: "绝对火星猎人" },
 ] as const;
 
-function normalizeTitleSearch(value: string): string {
-  return value
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\s\-_:：·・'’.,，。()（）【】[\]]+/g, "");
-}
-
-function isOrderedSubsequence(needle: string, haystack: string): boolean {
-  let at = 0;
-  for (const char of haystack) {
-    if (char === needle[at]) at += 1;
-    if (at === needle.length) return true;
-  }
-  return false;
-}
-
-function fuzzyTitleScore(query: string, text: string): number {
-  const q = normalizeTitleSearch(query);
-  const t = normalizeTitleSearch(text);
-  if (!q || !t) return -1;
-  if (t === q) return 1000;
-  if (t.startsWith(q)) return 900 - Math.min(t.length - q.length, 100);
-  const index = t.indexOf(q);
-  if (index >= 0) return 800 - Math.min(index, 100);
-  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const initials = words.map((word) => word[0]).join("");
-  if (words.length > 1 && initials.startsWith(q)) {
-    return 700 - Math.min(initials.length - q.length, 100);
-  }
-  if (q.length >= 2 && isOrderedSubsequence(q, t)) {
-    return 400 - Math.min(t.length - q.length, 100);
-  }
-  return -1;
-}
-
 function buildTitleSuggestions(
   query: string,
   releases: ReleasesData | undefined,
   wall: Wall | undefined,
 ): TitleSuggestion[] {
-  const q = normalizeTitleSearch(query);
+  const q = normalizeSearchText(query);
   if (q.length < 2) return [];
   const candidates = new Map<string, TitleSuggestion>();
   const add = (candidate: Omit<TitleSuggestion, "key">) => {
-    const key = normalizeTitleSearch(candidate.value);
+    const key = normalizeSearchText(candidate.value);
     if (!key || candidates.has(key)) return;
     candidates.set(key, { ...candidate, key });
   };
-  for (const item of releases?.items ?? []) {
+  const addRelease = (item: ReleasesData["items"][number], favorite: boolean) =>
     add({
       value: item.title,
       label: item.title,
-      sub: `新刊日历 · ${item.publisher_label}`,
-      aliases: [item.title],
+      sub: `${favorite ? "已收藏" : "新刊日历"} · ${item.publisher_label}`,
+      aliases: [
+        item.title,
+        item.series_preference ?? "",
+        item.character ?? "",
+      ],
+      publisher: item.publisher_label,
+      series: item.series_preference ?? undefined,
     });
+  // 候选来源顺序：新刊日历 → 已收藏 → 推荐墙 → 偏好角色/系列 → 中英别名。
+  for (const item of releases?.items ?? []) {
+    if (purchasedCount(item) === 0) addRelease(item, false);
+  }
+  for (const item of releases?.items ?? []) {
+    if (purchasedCount(item) > 0) addRelease(item, true);
   }
   for (const item of wall?.items ?? []) {
     const zh = (item.title_zh ?? "").trim();
@@ -4246,8 +4257,36 @@ function buildTitleSuggestions(
         label: cleanZh || en,
         sub: `推荐墙${en ? ` · ${en}` : ""}`,
         aliases: [cleanZh, zh, en].filter(Boolean),
+        publisher: item.publisher,
       });
     }
+  }
+  for (const name of wall?.preferences?.dc ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "偏好角色 · DC",
+      aliases: [name],
+      publisher: "DC",
+    });
+  }
+  for (const name of wall?.preferences?.marvel ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "偏好角色 · Marvel",
+      aliases: [name],
+      publisher: "Marvel",
+    });
+  }
+  for (const name of wall?.preferences?.series ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "偏好系列",
+      aliases: [name],
+      series: name,
+    });
   }
   for (const hint of TITLE_SUGGESTION_ALIASES) {
     add({
@@ -4257,17 +4296,18 @@ function buildTitleSuggestions(
       aliases: [hint.en, hint.zh],
     });
   }
-  return [...candidates.values()]
+  const scored = [...candidates.values()]
     .map((candidate) => ({
       candidate,
-      score: Math.max(
-        ...candidate.aliases.map((alias) => fuzzyTitleScore(query, alias)),
-      ),
+      tier: searchTierForFields(query, candidate.aliases),
     }))
-    .filter((entry) => entry.score >= 0)
+    .filter((entry) => entry.tier > 0);
+  const hasStrong = scored.some((entry) => entry.tier <= 3);
+  return scored
+    .filter((entry) => !hasStrong || entry.tier !== 6)
     .sort(
       (a, b) =>
-        b.score - a.score ||
+        a.tier - b.tier ||
         a.candidate.label.length - b.candidate.label.length ||
         a.candidate.label.localeCompare(b.candidate.label),
     )
@@ -4287,6 +4327,8 @@ function ManualCollectionForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [titleQuery, setTitleQuery] = useState("");
+  const [publisherQuery, setPublisherQuery] = useState("");
+  const [seriesQuery, setSeriesQuery] = useState("");
   const [titleSuggestionsOpen, setTitleSuggestionsOpen] = useState(false);
   const titleSuggestions = buildTitleSuggestions(
     titleQuery,
@@ -4304,6 +4346,7 @@ function ManualCollectionForm({
         const text = (name: string) => String(fd.get(name) ?? "").trim();
         const title = text("title");
         const publisher = text("publisher");
+        const series = text("series_preference");
         const releaseDate = text("release_date");
         const variantName = text("variant_name") || "主封面";
         const artist = text("artist");
@@ -4355,6 +4398,7 @@ function ManualCollectionForm({
           await api.add_release({
             title,
             publisher,
+            ...(series ? { series_preference: series } : {}),
             release_date: releaseDate,
             kind: "单刊",
             manual: true,
@@ -4433,11 +4477,11 @@ function ManualCollectionForm({
               const value = event.target.value;
               setTitleQuery(value);
               setTitleSuggestionsOpen(
-                normalizeTitleSearch(value).length >= 2 && value.length > 0,
+                normalizeSearchText(value).length >= 2 && value.length > 0,
               );
             }}
             onFocus={() => {
-              if (normalizeTitleSearch(titleQuery).length >= 2) {
+              if (normalizeSearchText(titleQuery).length >= 2) {
                 setTitleSuggestionsOpen(true);
               }
             }}
@@ -4465,6 +4509,12 @@ function ManualCollectionForm({
                   aria-selected={false}
                   onClick={() => {
                     setTitleQuery(suggestion.value);
+                    if (!publisherQuery.trim() && suggestion.publisher) {
+                      setPublisherQuery(suggestion.publisher);
+                    }
+                    if (!seriesQuery.trim() && suggestion.series) {
+                      setSeriesQuery(suggestion.series);
+                    }
                     setTitleSuggestionsOpen(false);
                   }}
                   className="flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1 text-left hover:bg-[var(--chip)]"
@@ -4484,12 +4534,16 @@ function ManualCollectionForm({
         )}
         <label className="text-xs font-bold text-[var(--dim)]">
           出版社 *
-          <input name="publisher" required maxLength={50} list="manual-publisher-options" placeholder="如 Image / 独立出版" className={fieldClass} />
+          <input name="publisher" required maxLength={50} list="manual-publisher-options" placeholder="如 Image / 独立出版" value={publisherQuery} onChange={(event) => setPublisherQuery(event.target.value)} className={fieldClass} />
           <datalist id="manual-publisher-options">
             {PUBLISHER_PRESETS.map((name) => (
               <option key={name} value={name} />
             ))}
           </datalist>
+        </label>
+        <label className="text-xs font-bold text-[var(--dim)]">
+          系列（可不填）
+          <input name="series_preference" maxLength={100} value={seriesQuery} onChange={(event) => setSeriesQuery(event.target.value)} placeholder="如 Absolute Superman / 绝对超人" className={fieldClass} />
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
           发售日 *

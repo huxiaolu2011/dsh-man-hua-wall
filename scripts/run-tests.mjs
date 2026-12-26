@@ -11,6 +11,7 @@ const tests = [
   "calendar-window.test.mjs",
   "favorite-series.test.mjs",
   "daily-pick.test.mjs",
+  "search-match.test.mjs",
 ];
 
 let failed = 0;

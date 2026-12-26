@@ -4664,6 +4664,125 @@ function groupByFavoriteSeries(items) {
 
 // client/src/preferences.tsx
 var import_react3 = require("react");
+
+// client/src/search-match.ts
+var SEARCH_TIER = {
+  prefix: 1,
+  contains: 2,
+  chineseContains: 3,
+  pinyin: 4,
+  alias: 5,
+  subsequence: 6
+};
+var CJK = /[\u3400-\u9fff]/;
+var ALIAS_GROUPS = [
+  { zh: ["\u8759\u8760\u4FA0"], en: ["batman", "bruce wayne", "absolute batman"], pinyin: ["bianfuxia", "bfx"] },
+  { zh: ["\u8D85\u4EBA"], en: ["superman", "clark kent", "absolute superman"], pinyin: ["chaoren", "cr"] },
+  { zh: ["\u795E\u5947\u5973\u4FA0"], en: ["wonder woman", "absolute wonder woman"], pinyin: ["shenqinvxia", "sqnx"] },
+  { zh: ["\u95EA\u7535\u4FA0"], en: ["flash", "barry allen", "absolute flash"], pinyin: ["shandianxia", "sdx"] },
+  { zh: ["\u7EFF\u706F\u4FA0"], en: ["green lantern", "absolute green lantern"], pinyin: ["lvdengxia", "ldx"] },
+  { zh: ["\u6D77\u738B"], en: ["aquaman"], pinyin: ["haiwang", "hw"] },
+  { zh: ["\u5C0F\u4E11"], en: ["joker"], pinyin: ["xiaochou", "xc"] },
+  { zh: ["\u54C8\u8389\xB7\u594E\u8335"], en: ["harley quinn"], pinyin: ["halikuiyin", "hlky"] },
+  { zh: ["\u591C\u7FFC"], en: ["nightwing"], pinyin: ["yeyi", "yy"] },
+  { zh: ["\u7F57\u5BBE"], en: ["robin"], pinyin: ["luobin", "lb"] },
+  { zh: ["\u732B\u5973"], en: ["catwoman"], pinyin: ["maonv", "mn"] },
+  { zh: ["\u5EB7\u65AF\u5766\u4E01"], en: ["constantine"], pinyin: ["kangsitanding", "kstd"] },
+  { zh: ["\u6CBC\u6CFD\u602A\u7269"], en: ["swamp thing"], pinyin: ["zhaozeguaiwu", "zzgw"] },
+  { zh: ["\u6C99\u8D5E"], en: ["shazam"], pinyin: ["shazan", "sz"] },
+  { zh: ["\u706B\u661F\u730E\u4EBA"], en: ["martian manhunter", "absolute martian manhunter"], pinyin: ["huoxinglieren", "hxlr"] },
+  { zh: ["\u94A2\u9AA8"], en: ["cyborg"], pinyin: ["ganggu", "gg"] },
+  { zh: ["\u8718\u86DB\u4FA0"], en: ["spider-man", "spiderman", "peter parker"], pinyin: ["zhizhuxia", "zzx"] },
+  { zh: ["\u94A2\u94C1\u4FA0"], en: ["iron man"], pinyin: ["gangtiexia", "gtx"] },
+  { zh: ["\u7F8E\u56FD\u961F\u957F"], en: ["captain america"], pinyin: ["meiguoduizhang", "mgdz"] },
+  { zh: ["\u96F7\u795E"], en: ["thor"], pinyin: ["leishen", "ls"] },
+  { zh: ["\u6D69\u514B"], en: ["hulk"], pinyin: ["haoke", "hk"] },
+  { zh: ["\u9ED1\u5BE1\u5987"], en: ["black widow"], pinyin: ["heiguafu", "hgf"] },
+  { zh: ["\u9E70\u773C"], en: ["hawkeye"], pinyin: ["yingyan", "yy"] },
+  { zh: ["\u5947\u5F02\u535A\u58EB"], en: ["doctor strange", "dr strange"], pinyin: ["qiyiboshi", "qybs"] },
+  { zh: ["\u9ED1\u8C79"], en: ["black panther"], pinyin: ["heibao", "hb"] },
+  { zh: ["\u60CA\u5947\u961F\u957F"], en: ["captain marvel"], pinyin: ["jingqiduizhang", "jqdz"] },
+  { zh: ["\u6B7B\u4F8D"], en: ["deadpool"], pinyin: ["sishi", "ss"] },
+  { zh: ["\u91D1\u521A\u72FC"], en: ["wolverine", "logan"], pinyin: ["jinganglang", "jgl"] },
+  { zh: ["X\u6218\u8B66"], en: ["x-men", "xmen"], pinyin: ["xzhanjing", "xzj"] },
+  { zh: ["\u591C\u9B54\u4FA0"], en: ["daredevil"], pinyin: ["yemoxia", "ymx"] },
+  { zh: ["\u60E9\u7F5A\u8005"], en: ["punisher"], pinyin: ["chengfazhe", "cfz"] },
+  { zh: ["\u6708\u5149\u9A91\u58EB"], en: ["moon knight"], pinyin: ["yueguangqishi", "ygqs"] },
+  { zh: ["\u795E\u5947\u56DB\u4FA0"], en: ["fantastic four"], pinyin: ["shenqisixia", "sqsx"] },
+  { zh: ["\u6D1B\u57FA"], en: ["loki"], pinyin: ["luoji", "lj"] },
+  { zh: ["\u66B4\u72FC"], en: ["lobo"], pinyin: ["baolang", "bl"] }
+];
+function normalizeSearchText(value) {
+  return value.normalize("NFKC").toLowerCase().replace(/[\s\-_:：·・'’.,，。()（）【】[\]]+/g, "");
+}
+function isOrderedSubsequence(needle, haystack) {
+  let at = 0;
+  for (const char of haystack) {
+    if (char === needle[at]) at += 1;
+    if (at === needle.length) return true;
+  }
+  return false;
+}
+function matchTier(query, text) {
+  const q = normalizeSearchText(query);
+  const t = normalizeSearchText(text ?? "");
+  if (!q || !t) return 0;
+  if (t === q || t.startsWith(q)) return SEARCH_TIER.prefix;
+  const queryHasCjk = CJK.test(q);
+  if (t.includes(q)) return queryHasCjk ? SEARCH_TIER.chineseContains : SEARCH_TIER.contains;
+  for (const group of ALIAS_GROUPS) {
+    const textHasChineseName = group.zh.some(
+      (name) => t.includes(normalizeSearchText(name))
+    );
+    if (!textHasChineseName) continue;
+    for (const pinyin of group.pinyin) {
+      const p = normalizeSearchText(pinyin);
+      if (q === p || p.startsWith(q) || q.length >= 4 && q.includes(p)) {
+        return SEARCH_TIER.pinyin;
+      }
+    }
+    for (const alias of group.en) {
+      const a = normalizeSearchText(alias);
+      if (q === a || a.startsWith(q) || q.length >= 4 && q.includes(a)) {
+        return SEARCH_TIER.alias;
+      }
+    }
+  }
+  if (q.length >= 3 && /^[a-z0-9]+$/.test(q)) {
+    const words = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    for (const word of words) {
+      if (word.length >= q.length && isOrderedSubsequence(q, word)) {
+        return SEARCH_TIER.subsequence;
+      }
+    }
+  }
+  return 0;
+}
+function searchTierForFields(query, fields) {
+  let best = 0;
+  for (const field of fields) {
+    if (!field) continue;
+    const tier = matchTier(query, field);
+    if (tier > 0 && (best === 0 || tier < best)) best = tier;
+  }
+  return best;
+}
+function rankSearch(query, items, fieldsOf) {
+  const scored = items.map((item, index) => ({
+    item,
+    index,
+    tier: searchTierForFields(query, fieldsOf(item))
+  })).filter((entry) => entry.tier > 0);
+  const hasStrong = scored.some(
+    (entry) => entry.tier >= 1 && entry.tier <= SEARCH_TIER.chineseContains + 0
+  );
+  return scored.filter((entry) => !hasStrong || entry.tier !== SEARCH_TIER.subsequence).sort((a, b) => a.tier - b.tier || a.index - b.index).map((entry) => entry.item);
+}
+function matchesSearch(name, query) {
+  return searchTierForFields(query, [name]) > 0;
+}
+
+// client/src/preferences.tsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
 var PREF_META = {
   character: {
@@ -4705,61 +4824,6 @@ function PrefTypeIcon({
         /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("path", { d: "M12 6v14" })
       ] })
     }
-  );
-}
-var NAME_ALIASES = {
-  \u8759\u8760\u4FA0: ["batman", "bruce wayne"],
-  \u8D85\u4EBA: ["superman", "clark kent"],
-  \u795E\u5947\u5973\u4FA0: ["wonder woman"],
-  \u95EA\u7535\u4FA0: ["flash"],
-  \u7EFF\u706F\u4FA0: ["green lantern"],
-  \u6D77\u738B: ["aquaman"],
-  \u5C0F\u4E11: ["joker"],
-  "\u54C8\u8389\xB7\u594E\u8335": ["harley quinn"],
-  \u591C\u7FFC: ["nightwing"],
-  \u7F57\u5BBE: ["robin"],
-  \u732B\u5973: ["catwoman"],
-  \u5EB7\u65AF\u5766\u4E01: ["constantine"],
-  \u6CBC\u6CFD\u602A\u7269: ["swamp thing"],
-  \u6C99\u8D5E: ["shazam"],
-  \u706B\u661F\u730E\u4EBA: ["martian manhunter"],
-  \u94A2\u9AA8: ["cyborg"],
-  \u8718\u86DB\u4FA0: ["spider-man", "spiderman", "peter parker"],
-  \u94A2\u94C1\u4FA0: ["iron man"],
-  \u7F8E\u56FD\u961F\u957F: ["captain america"],
-  \u96F7\u795E: ["thor"],
-  \u6D69\u514B: ["hulk"],
-  \u9ED1\u5BE1\u5987: ["black widow"],
-  \u9E70\u773C: ["hawkeye"],
-  \u5947\u5F02\u535A\u58EB: ["doctor strange", "dr strange"],
-  \u9ED1\u8C79: ["black panther"],
-  \u60CA\u5947\u961F\u957F: ["captain marvel"],
-  \u6B7B\u4F8D: ["deadpool"],
-  \u91D1\u521A\u72FC: ["wolverine", "logan"],
-  X\u6218\u8B66: ["x-men", "xmen"],
-  \u591C\u9B54\u4FA0: ["daredevil"],
-  \u60E9\u7F5A\u8005: ["punisher"],
-  \u6708\u5149\u9A91\u58EB: ["moon knight"],
-  \u795E\u5947\u56DB\u4FA0: ["fantastic four"],
-  \u6D1B\u57FA: ["loki"],
-  \u66B4\u72FC: ["lobo"]
-};
-function normalizeSearchText(value) {
-  return value.toLowerCase().replace(/[\s\-·・_'’.]/g, "");
-}
-function matchesSearch(name, query) {
-  const needle = normalizeSearchText(query);
-  if (!needle) return true;
-  const candidates = [name];
-  for (const [zh2, aliases] of Object.entries(NAME_ALIASES)) {
-    if (name.includes(zh2) || aliases.some(
-      (alias) => normalizeSearchText(alias) === normalizeSearchText(name)
-    )) {
-      candidates.push(zh2, ...aliases);
-    }
-  }
-  return candidates.some(
-    (candidate) => normalizeSearchText(candidate).includes(needle)
   );
 }
 function selectedFirst(items, isSelected) {
@@ -6511,14 +6575,21 @@ function App() {
   const globalQueryText = globalQuery.trim().toLowerCase();
   const globalGroups = (0, import_react4.useMemo)(() => {
     if (!globalQueryText) return [];
-    const hit = (...values) => values.some((value) => (value ?? "").toLowerCase().includes(globalQueryText));
     const groups = [
       {
         label: "\u63A8\u8350\u5899",
         ...(() => {
-          const found = items.filter(
-            (item) => hit(item.title_zh, item.title_en, item.creators, item.characters.join(" "), item.artist, item.reason, item.synopsis)
-          );
+          const found = rankSearch(globalQueryText, items, (item) => [
+            item.title_zh,
+            item.title_en,
+            item.creators,
+            item.characters.join(" "),
+            item.artist,
+            item.reason,
+            item.synopsis,
+            item.start_from,
+            item.publisher
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((item) => ({
@@ -6537,9 +6608,10 @@ function App() {
       {
         label: "\u4E2D\u57CE\u964D\u4EF7",
         ...(() => {
-          const found = (deals.data?.deals ?? []).filter(
-            (deal) => hit(deal.title, deal.publisher_label)
-          );
+          const found = rankSearch(globalQueryText, deals.data?.deals ?? [], (deal) => [
+            deal.title,
+            deal.publisher_label
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((deal) => ({
@@ -6557,7 +6629,9 @@ function App() {
       {
         label: "\u8FD1\u671F\u70ED\u7092",
         ...(() => {
-          const found = (hot.data?.items ?? []).filter((comic) => hit(comic.title));
+          const found = rankSearch(globalQueryText, hot.data?.items ?? [], (comic) => [
+            comic.title
+          ]);
           return {
             total: found.length,
             hits: found.slice(0, 4).map((comic) => ({
@@ -6575,8 +6649,18 @@ function App() {
       {
         label: "\u65B0\u520A",
         ...(() => {
-          const found = (releases.data?.items ?? []).filter(
-            (item) => hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators)
+          const found = rankSearch(
+            globalQueryText,
+            releases.data?.items ?? [],
+            (item) => [
+              item.title,
+              item.publisher_label,
+              item.character,
+              item.series_preference,
+              item.artist_preference,
+              item.creators,
+              item.note
+            ]
           );
           return {
             total: found.length,
@@ -6595,8 +6679,18 @@ function App() {
       {
         label: "\u5DF2\u6536\u85CF",
         ...(() => {
-          const found = (releases.data?.items ?? []).filter(
-            (item) => purchasedCount(item) > 0 && hit(item.title, item.publisher_label, item.character, item.series_preference, item.artist_preference, item.creators)
+          const found = rankSearch(
+            globalQueryText,
+            (releases.data?.items ?? []).filter((item) => purchasedCount(item) > 0),
+            (item) => [
+              item.title,
+              item.publisher_label,
+              item.character,
+              item.series_preference,
+              item.artist_preference,
+              item.creators,
+              item.note
+            ]
           );
           return {
             total: found.length,
@@ -6770,7 +6864,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.11.0"
+                    children: "v1.12.0"
                   }
                 )
               ] }),
@@ -8686,51 +8780,32 @@ var TITLE_SUGGESTION_ALIASES = [
   { en: "Absolute Green Lantern", zh: "\u7EDD\u5BF9\u7EFF\u706F\u4FA0" },
   { en: "Absolute Martian Manhunter", zh: "\u7EDD\u5BF9\u706B\u661F\u730E\u4EBA" }
 ];
-function normalizeTitleSearch(value) {
-  return value.normalize("NFKC").toLowerCase().replace(/[\s\-_:：·・'’.,，。()（）【】[\]]+/g, "");
-}
-function isOrderedSubsequence(needle, haystack) {
-  let at = 0;
-  for (const char of haystack) {
-    if (char === needle[at]) at += 1;
-    if (at === needle.length) return true;
-  }
-  return false;
-}
-function fuzzyTitleScore(query, text) {
-  const q = normalizeTitleSearch(query);
-  const t = normalizeTitleSearch(text);
-  if (!q || !t) return -1;
-  if (t === q) return 1e3;
-  if (t.startsWith(q)) return 900 - Math.min(t.length - q.length, 100);
-  const index = t.indexOf(q);
-  if (index >= 0) return 800 - Math.min(index, 100);
-  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const initials = words.map((word) => word[0]).join("");
-  if (words.length > 1 && initials.startsWith(q)) {
-    return 700 - Math.min(initials.length - q.length, 100);
-  }
-  if (q.length >= 2 && isOrderedSubsequence(q, t)) {
-    return 400 - Math.min(t.length - q.length, 100);
-  }
-  return -1;
-}
 function buildTitleSuggestions(query, releases, wall) {
-  const q = normalizeTitleSearch(query);
+  const q = normalizeSearchText(query);
   if (q.length < 2) return [];
   const candidates = /* @__PURE__ */ new Map();
   const add = (candidate) => {
-    const key = normalizeTitleSearch(candidate.value);
+    const key = normalizeSearchText(candidate.value);
     if (!key || candidates.has(key)) return;
     candidates.set(key, { ...candidate, key });
   };
+  const addRelease = (item, favorite) => add({
+    value: item.title,
+    label: item.title,
+    sub: `${favorite ? "\u5DF2\u6536\u85CF" : "\u65B0\u520A\u65E5\u5386"} \xB7 ${item.publisher_label}`,
+    aliases: [
+      item.title,
+      item.series_preference ?? "",
+      item.character ?? ""
+    ],
+    publisher: item.publisher_label,
+    series: item.series_preference ?? void 0
+  });
   for (const item of releases?.items ?? []) {
-    add({
-      value: item.title,
-      label: item.title,
-      sub: `\u65B0\u520A\u65E5\u5386 \xB7 ${item.publisher_label}`,
-      aliases: [item.title]
-    });
+    if (purchasedCount(item) === 0) addRelease(item, false);
+  }
+  for (const item of releases?.items ?? []) {
+    if (purchasedCount(item) > 0) addRelease(item, true);
   }
   for (const item of wall?.items ?? []) {
     const zh2 = (item.title_zh ?? "").trim();
@@ -8741,9 +8816,37 @@ function buildTitleSuggestions(query, releases, wall) {
         value: cleanZh || en,
         label: cleanZh || en,
         sub: `\u63A8\u8350\u5899${en ? ` \xB7 ${en}` : ""}`,
-        aliases: [cleanZh, zh2, en].filter(Boolean)
+        aliases: [cleanZh, zh2, en].filter(Boolean),
+        publisher: item.publisher
       });
     }
+  }
+  for (const name of wall?.preferences?.dc ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "\u504F\u597D\u89D2\u8272 \xB7 DC",
+      aliases: [name],
+      publisher: "DC"
+    });
+  }
+  for (const name of wall?.preferences?.marvel ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "\u504F\u597D\u89D2\u8272 \xB7 Marvel",
+      aliases: [name],
+      publisher: "Marvel"
+    });
+  }
+  for (const name of wall?.preferences?.series ?? []) {
+    add({
+      value: name,
+      label: name,
+      sub: "\u504F\u597D\u7CFB\u5217",
+      aliases: [name],
+      series: name
+    });
   }
   for (const hint of TITLE_SUGGESTION_ALIASES) {
     add({
@@ -8753,13 +8856,13 @@ function buildTitleSuggestions(query, releases, wall) {
       aliases: [hint.en, hint.zh]
     });
   }
-  return [...candidates.values()].map((candidate) => ({
+  const scored = [...candidates.values()].map((candidate) => ({
     candidate,
-    score: Math.max(
-      ...candidate.aliases.map((alias) => fuzzyTitleScore(query, alias))
-    )
-  })).filter((entry) => entry.score >= 0).sort(
-    (a, b) => b.score - a.score || a.candidate.label.length - b.candidate.label.length || a.candidate.label.localeCompare(b.candidate.label)
+    tier: searchTierForFields(query, candidate.aliases)
+  })).filter((entry) => entry.tier > 0);
+  const hasStrong = scored.some((entry) => entry.tier <= 3);
+  return scored.filter((entry) => !hasStrong || entry.tier !== 6).sort(
+    (a, b) => a.tier - b.tier || a.candidate.label.length - b.candidate.label.length || a.candidate.label.localeCompare(b.candidate.label)
   ).slice(0, 8).map((entry) => entry.candidate);
 }
 function ManualCollectionForm({
@@ -8770,6 +8873,8 @@ function ManualCollectionForm({
   const [busy, setBusy] = (0, import_react4.useState)(false);
   const [error, setError] = (0, import_react4.useState)("");
   const [titleQuery, setTitleQuery] = (0, import_react4.useState)("");
+  const [publisherQuery, setPublisherQuery] = (0, import_react4.useState)("");
+  const [seriesQuery, setSeriesQuery] = (0, import_react4.useState)("");
   const [titleSuggestionsOpen, setTitleSuggestionsOpen] = (0, import_react4.useState)(false);
   const titleSuggestions = buildTitleSuggestions(
     titleQuery,
@@ -8787,6 +8892,7 @@ function ManualCollectionForm({
         const text = (name) => String(fd.get(name) ?? "").trim();
         const title = text("title");
         const publisher = text("publisher");
+        const series = text("series_preference");
         const releaseDate = text("release_date");
         const variantName = text("variant_name") || "\u4E3B\u5C01\u9762";
         const artist = text("artist");
@@ -8834,6 +8940,7 @@ function ManualCollectionForm({
           await api.add_release({
             title,
             publisher,
+            ...series ? { series_preference: series } : {},
             release_date: releaseDate,
             kind: "\u5355\u520A",
             manual: true,
@@ -8907,11 +9014,11 @@ function ManualCollectionForm({
                   const value = event.target.value;
                   setTitleQuery(value);
                   setTitleSuggestionsOpen(
-                    normalizeTitleSearch(value).length >= 2 && value.length > 0
+                    normalizeSearchText(value).length >= 2 && value.length > 0
                   );
                 },
                 onFocus: () => {
-                  if (normalizeTitleSearch(titleQuery).length >= 2) {
+                  if (normalizeSearchText(titleQuery).length >= 2) {
                     setTitleSuggestionsOpen(true);
                   }
                 },
@@ -8938,6 +9045,12 @@ function ManualCollectionForm({
                     "aria-selected": false,
                     onClick: () => {
                       setTitleQuery(suggestion.value);
+                      if (!publisherQuery.trim() && suggestion.publisher) {
+                        setPublisherQuery(suggestion.publisher);
+                      }
+                      if (!seriesQuery.trim() && suggestion.series) {
+                        setSeriesQuery(suggestion.series);
+                      }
                       setTitleSuggestionsOpen(false);
                     },
                     className: "flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1 text-left hover:bg-[var(--chip)]",
@@ -8953,8 +9066,12 @@ function ManualCollectionForm({
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u51FA\u7248\u793E *",
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "publisher", required: true, maxLength: 50, list: "manual-publisher-options", placeholder: "\u5982 Image / \u72EC\u7ACB\u51FA\u7248", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "publisher", required: true, maxLength: 50, list: "manual-publisher-options", placeholder: "\u5982 Image / \u72EC\u7ACB\u51FA\u7248", value: publisherQuery, onChange: (event) => setPublisherQuery(event.target.value), className: fieldClass }),
             /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "manual-publisher-options", children: PUBLISHER_PRESETS.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
+            "\u7CFB\u5217\uFF08\u53EF\u4E0D\u586B\uFF09",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "series_preference", maxLength: 100, value: seriesQuery, onChange: (event) => setSeriesQuery(event.target.value), placeholder: "\u5982 Absolute Superman / \u7EDD\u5BF9\u8D85\u4EBA", className: fieldClass })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u53D1\u552E\u65E5 *",

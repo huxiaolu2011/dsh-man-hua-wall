@@ -1,8 +1,10 @@
-﻿// 偏好模块：我的偏好浮层 + 偏好颜色/图标、搜索、预置角色名。
+// 偏好模块：我的偏好浮层 + 偏好颜色/图标、搜索、预置角色名。
 // 只负责展示和用户操作，数据读写仍由 App 通过回传的 props 完成。
 import { useEffect, useRef, useState } from "react";
 import { api, type ApiResponse } from "./api";
 import { THEME_LABELS, type MhwThemeMode } from "./theme";
+import { matchesSearch } from "./search-match";
+export { matchesSearch };
 
 export type Preferences = ApiResponse<typeof api, "get_preferences">;
 export type PrefType = "character" | "artist" | "series";
@@ -64,73 +66,6 @@ export function PrefTypeIcon({
   );
 }
 
-
-// --- Name search (preference + filter sheets) ---------------------------
-// 偏好多了标签墙会挤：两个面板顶部都有搜索框，中英文模糊过滤
-// （搜 chain 只剩 示例系列，搜 superman 能找到超人，反之亦然）。
-// 匹配口径：去掉空格/连字符/间隔号后子串包含，预置角色带英文别名；
-// 自己加的名字按原名匹配。已选标签在组内始终排最前。
-const NAME_ALIASES: Record<string, string[]> = {
-  蝙蝠侠: ["batman", "bruce wayne"],
-  超人: ["superman", "clark kent"],
-  神奇女侠: ["wonder woman"],
-  闪电侠: ["flash"],
-  绿灯侠: ["green lantern"],
-  海王: ["aquaman"],
-  小丑: ["joker"],
-  "哈莉·奎茵": ["harley quinn"],
-  夜翼: ["nightwing"],
-  罗宾: ["robin"],
-  猫女: ["catwoman"],
-  康斯坦丁: ["constantine"],
-  沼泽怪物: ["swamp thing"],
-  沙赞: ["shazam"],
-  火星猎人: ["martian manhunter"],
-  钢骨: ["cyborg"],
-  蜘蛛侠: ["spider-man", "spiderman", "peter parker"],
-  钢铁侠: ["iron man"],
-  美国队长: ["captain america"],
-  雷神: ["thor"],
-  浩克: ["hulk"],
-  黑寡妇: ["black widow"],
-  鹰眼: ["hawkeye"],
-  奇异博士: ["doctor strange", "dr strange"],
-  黑豹: ["black panther"],
-  惊奇队长: ["captain marvel"],
-  死侍: ["deadpool"],
-  金刚狼: ["wolverine", "logan"],
-  X战警: ["x-men", "xmen"],
-  夜魔侠: ["daredevil"],
-  惩罚者: ["punisher"],
-  月光骑士: ["moon knight"],
-  神奇四侠: ["fantastic four"],
-  洛基: ["loki"],
-  暴狼: ["lobo"],
-};
-
-function normalizeSearchText(value: string): string {
-  return value.toLowerCase().replace(/[\s\-·・_'’.]/g, "");
-}
-
-export function matchesSearch(name: string, query: string): boolean {
-  const needle = normalizeSearchText(query);
-  if (!needle) return true;
-  const candidates = [name];
-  for (const [zh, aliases] of Object.entries(NAME_ALIASES)) {
-    // 午夜蜘蛛侠这类复合名也吃蜘蛛侠的别名；英文原名反查中文同理。
-    if (
-      name.includes(zh) ||
-      aliases.some(
-        (alias) => normalizeSearchText(alias) === normalizeSearchText(name),
-      )
-    ) {
-      candidates.push(zh, ...aliases);
-    }
-  }
-  return candidates.some((candidate) =>
-    normalizeSearchText(candidate).includes(needle),
-  );
-}
 
 // 已选排前、组内原顺序不变（稳定分区）。
 export function selectedFirst<T>(
