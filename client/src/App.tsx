@@ -38,8 +38,80 @@ import {
 import {
   normalizeSearchText,
   rankSearch,
+  rankSearchDetailed,
   searchTierForFields,
 } from "./search-match";
+
+const SEARCH_HISTORY_KEY = "comic-wall-search-history-v1";
+
+function readSearchHistory(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed
+          .filter((value): value is string => typeof value === "string")
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSearchHistory(values: string[]) {
+  try {
+    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(values));
+  } catch {
+    /* storage denied: search still works for this visit */
+  }
+}
+
+function HighlightSearchText({ text, query }: { text: string; query: string }) {
+  const needle = normalizeSearchText(query);
+  if (!needle) return <>{text}</>;
+  let normalized = "";
+  const startMap: number[] = [];
+  const endMap: number[] = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const piece = normalizeSearchText(text[index] ?? "");
+    for (const char of piece) {
+      normalized += char;
+      startMap.push(index);
+      endMap.push(index + 1);
+    }
+  }
+  const ranges: Array<[number, number]> = [];
+  let from = 0;
+  while (from < normalized.length) {
+    const found = normalized.indexOf(needle, from);
+    if (found < 0) break;
+    ranges.push([
+      startMap[found]!,
+      endMap[found + needle.length - 1]!,
+    ]);
+    from = found + needle.length;
+  }
+  if (ranges.length === 0) return <>{text}</>;
+  const nodes: any[] = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start > cursor) nodes.push(text.slice(cursor, start));
+    nodes.push(
+      <mark
+        key={`${start}-${end}`}
+        className="rounded bg-[var(--preorder-soft)] px-0.5 text-[var(--text)]"
+      >
+        {text.slice(start, end)}
+      </mark>,
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return <>{nodes}</>;
+}
 
 type Wall = ApiResponse<typeof api, "list_recommendations">;
 type Comic = Wall["items"][number];
@@ -1370,6 +1442,11 @@ export function App() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<AppTab>("wall");
   const [globalQuery, setGlobalQuery] = useState("");
+  const [searchHistory, setSearchHistory] = useState<string[]>(
+    readSearchHistory,
+  );
+  const [showWeakSearch, setShowWeakSearch] = useState(false);
+  const [globalActiveIndex, setGlobalActiveIndex] = useState(-1);
   // Tabs stay mounted once visited (hidden, not unmounted): rebuilding
   // the 70-card calendar DOM on every switch was the main tab-switch
   // jank, and unmounting also threw away each tab's filter/view state.
@@ -1826,17 +1903,49 @@ export function App() {
   }, [filteredItems, sortMode]);
 
   const globalQueryText = globalQuery.trim().toLowerCase();
+  useEffect(() => {
+    setShowWeakSearch(false);
+    setGlobalActiveIndex(-1);
+  }, [globalQueryText]);
+  const rememberSearch = (value: string) => {
+    const cleaned = value.trim();
+    if (!cleaned) return;
+    setSearchHistory((previous) => {
+      const next = [
+        cleaned,
+        ...previous.filter((entry) => entry !== cleaned),
+      ].slice(0, 8);
+      saveSearchHistory(next);
+      return next;
+    });
+  };
+  const searchShortcuts = Array.from(
+    new Set([
+      ...prefs.dc,
+      ...prefs.marvel,
+      ...prefs.artists,
+      ...prefs.series,
+    ]),
+  ).slice(0, 8);
+  const clearSearchHistory = () => {
+    setSearchHistory([]);
+    saveSearchHistory([]);
+  };
   const globalGroups = useMemo(() => {
     if (!globalQueryText) return [];
     const groups: {
       label: string;
       total: number;
+      hiddenWeak: number;
       hits: { key: string; label: string; note: string; onPick: () => void }[];
     }[] = [
       {
         label: "推荐墙",
         ...(() => {
-          const found = rankSearch(globalQueryText, items, (item) => [
+          const found = rankSearchDetailed(
+            globalQueryText,
+            items,
+            (item) => [
             item.title_zh,
             item.title_en,
             item.creators,
@@ -1846,10 +1955,11 @@ export function App() {
             item.synopsis,
             item.start_from,
             item.publisher,
-          ]);
+          ], showWeakSearch);
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `wall-${item.id}`,
               label: item.title_zh,
               note: `${item.publisher} · ${item.title_en}`,
@@ -1865,13 +1975,17 @@ export function App() {
       {
         label: "中城降价",
         ...(() => {
-          const found = rankSearch(globalQueryText, deals.data?.deals ?? [], (deal) => [
+          const found = rankSearchDetailed(
+            globalQueryText,
+            deals.data?.deals ?? [],
+            (deal) => [
             deal.title,
             deal.publisher_label,
-          ]);
+          ], showWeakSearch);
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((deal) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((deal) => ({
               key: `deal-${deal.id}`,
               label: deal.title,
               note: `${deal.publisher_label} · -${deal.discount_percent}%`,
@@ -1886,12 +2000,16 @@ export function App() {
       {
         label: "近期热炒",
         ...(() => {
-          const found = rankSearch(globalQueryText, hot.data?.items ?? [], (comic) => [
+          const found = rankSearchDetailed(
+            globalQueryText,
+            hot.data?.items ?? [],
+            (comic) => [
             comic.title,
-          ]);
+          ], showWeakSearch);
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((comic) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((comic) => ({
               key: `hot-${comic.id}`,
               label: comic.title,
               note: "近期热炒 · 只展示",
@@ -1906,7 +2024,7 @@ export function App() {
       {
         label: "新刊",
         ...(() => {
-          const found = rankSearch(
+          const found = rankSearchDetailed(
             globalQueryText,
             releases.data?.items ?? [],
             (item) => [
@@ -1918,10 +2036,12 @@ export function App() {
               item.creators,
               item.note,
             ],
+            showWeakSearch,
           );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `release-${item.id}`,
               label: item.title,
               note: `${item.publisher_label} · ${item.release_date}`,
@@ -1936,7 +2056,7 @@ export function App() {
       {
         label: "已收藏",
         ...(() => {
-          const found = rankSearch(
+          const found = rankSearchDetailed(
             globalQueryText,
             (releases.data?.items ?? []).filter((item) => purchasedCount(item) > 0),
             (item) => [
@@ -1948,10 +2068,12 @@ export function App() {
               item.creators,
               item.note,
             ],
+            showWeakSearch,
           );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `fav-${item.id}`,
               label: item.title,
               note: `已收藏 · ${purchasedVariants(item).map((variant) => variant.name).join("、")}`,
@@ -1965,7 +2087,20 @@ export function App() {
       },
     ];
     return groups.filter((group) => group.total > 0);
-  }, [globalQueryText, items, deals.data, hot.data, releases.data, openTab]);
+  }, [
+    globalQueryText,
+    items,
+    deals.data,
+    hot.data,
+    releases.data,
+    openTab,
+    showWeakSearch,
+  ]);
+  const globalHiddenWeak = globalGroups.reduce(
+    (sum, group) => sum + group.hiddenWeak,
+    0,
+  );
+  const globalFlatHits = globalGroups.flatMap((group) => group.hits);
 
   const headerWeekDue = releases.data
     ? releases.data.items.filter((item) => {
@@ -2161,7 +2296,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.17.0
+                v1.18.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2301,16 +2436,121 @@ export function App() {
             type="search"
             value={globalQuery}
             onChange={(event) => setGlobalQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" && globalFlatHits.length > 0) {
+                event.preventDefault();
+                setGlobalActiveIndex((index) =>
+                  index < 0
+                    ? 0
+                    : Math.min(globalFlatHits.length - 1, index + 1),
+                );
+              } else if (
+                event.key === "ArrowUp" &&
+                globalFlatHits.length > 0
+              ) {
+                event.preventDefault();
+                setGlobalActiveIndex((index) =>
+                  index <= 0 ? globalFlatHits.length - 1 : index - 1,
+                );
+              } else if (event.key === "Enter") {
+                const pick =
+                  globalFlatHits[globalActiveIndex] ?? globalFlatHits[0];
+                if (pick) {
+                  event.preventDefault();
+                  rememberSearch(globalQuery);
+                  pick.onPick();
+                }
+              } else if (event.key === "Escape") {
+                setGlobalQuery("");
+                setGlobalActiveIndex(-1);
+              }
+            }}
             placeholder="五页全局搜索：推荐墙 / 中城 / 热炒 / 新刊 / 已收藏"
             aria-label="五页全局搜索"
+            aria-controls="global-search-results"
+            aria-activedescendant={
+              globalActiveIndex >= 0 && globalFlatHits[globalActiveIndex]
+                ? `global-search-hit-${globalFlatHits[globalActiveIndex].key}`
+                : undefined
+            }
             className="min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--chip)] px-3 text-sm outline-none focus-visible:border-[var(--text)]"
           />
+          {globalQueryText.length === 0 &&
+            (searchHistory.length > 0 || searchShortcuts.length > 0) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--dim)]">
+                {searchHistory.length > 0 && (
+                  <>
+                    <span className="font-bold">最近搜索</span>
+                    {searchHistory.map((term) => (
+                      <button
+                        key={`history-${term}`}
+                        type="button"
+                        onClick={() => setGlobalQuery(term)}
+                        className="min-h-8 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]"
+                      >
+                        {term}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={clearSearchHistory}
+                      className="min-h-8 underline underline-offset-2"
+                    >
+                      清除历史
+                    </button>
+                  </>
+                )}
+                {searchShortcuts.length > 0 && (
+                  <>
+                    <span className="ml-1 font-bold">快捷搜索</span>
+                    {searchShortcuts.map((term) => (
+                      <button
+                        key={`shortcut-${term}`}
+                        type="button"
+                        onClick={() => setGlobalQuery(term)}
+                        className="min-h-8 rounded-full border border-dashed border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]"
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
           {globalQueryText.length > 0 && (
             <div
+              id="global-search-results"
               role="region"
               aria-label="全局搜索结果"
               className="mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3"
             >
+              {globalHiddenWeak > 0 && (
+                <p
+                  role="status"
+                  className="mb-2 flex flex-wrap items-center gap-1 text-xs leading-relaxed text-[var(--dim)]"
+                >
+                  强命中优先，已隐藏 {globalHiddenWeak} 条弱匹配（英文单单词子序列）。
+                  <button
+                    type="button"
+                    onClick={() => setShowWeakSearch(true)}
+                    className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]"
+                  >
+                    仍然显示更多
+                  </button>
+                </p>
+              )}
+              {showWeakSearch && (
+                <p className="mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--dim)]">
+                  已显示弱匹配。
+                  <button
+                    type="button"
+                    onClick={() => setShowWeakSearch(false)}
+                    className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]"
+                  >
+                    只显示强匹配
+                  </button>
+                </p>
+              )}
               {globalGroups.length === 0 ? (
                 <p className="text-sm text-[var(--dim)]">五页里都没有找到「{globalQuery.trim()}」。</p>
               ) : (
@@ -2324,17 +2564,43 @@ export function App() {
                         </span>
                       </h2>
                       <div className="mt-1 flex flex-col gap-1">
-                        {group.hits.map((hitItem) => (
-                          <button
-                            key={hitItem.key}
-                            type="button"
-                            onClick={hitItem.onPick}
-                            className="flex min-h-11 w-full flex-col items-start justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)]"
-                          >
-                            <span className="w-full truncate text-sm font-bold">{hitItem.label}</span>
-                            <span className="w-full truncate text-xs text-[var(--dim)]">{hitItem.note}</span>
-                          </button>
-                        ))}
+                        {group.hits.map((hitItem) => {
+                          const flatIndex = globalFlatHits.findIndex(
+                            (hit) => hit.key === hitItem.key,
+                          );
+                          const active = flatIndex === globalActiveIndex;
+                          return (
+                            <button
+                              key={hitItem.key}
+                              id={`global-search-hit-${hitItem.key}`}
+                              type="button"
+                              aria-current={active ? "true" : undefined}
+                              onMouseEnter={() => setGlobalActiveIndex(flatIndex)}
+                              onClick={() => {
+                                rememberSearch(globalQuery);
+                                hitItem.onPick();
+                              }}
+                              className={`flex min-h-11 w-full flex-col items-start justify-center rounded-lg border bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)] ${
+                                active
+                                  ? "border-[var(--text)] ring-2 ring-[var(--accent)]"
+                                  : "border-[var(--line)]"
+                              }`}
+                            >
+                              <span className="w-full truncate text-sm font-bold">
+                                <HighlightSearchText
+                                  text={hitItem.label}
+                                  query={globalQuery}
+                                />
+                              </span>
+                              <span className="w-full truncate text-xs text-[var(--dim)]">
+                                <HighlightSearchText
+                                  text={hitItem.note}
+                                  query={globalQuery}
+                                />
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </section>
                   ))}

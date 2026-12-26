@@ -4793,7 +4793,7 @@ function searchTierForFields(query, fields) {
   }
   return best;
 }
-function rankSearch(query, items, fieldsOf) {
+function rankSearchDetailed(query, items, fieldsOf, includeWeak = false) {
   const scored = items.map((item, index) => ({
     item,
     index,
@@ -4802,7 +4802,15 @@ function rankSearch(query, items, fieldsOf) {
   const hasStrong = scored.some(
     (entry) => entry.tier >= 1 && entry.tier <= SEARCH_TIER.chineseContains + 0
   );
-  return scored.filter((entry) => !hasStrong || entry.tier !== SEARCH_TIER.subsequence).sort((a, b) => a.tier - b.tier || a.index - b.index).map((entry) => entry.item);
+  const visible = scored.filter(
+    (entry) => includeWeak || !hasStrong || entry.tier !== SEARCH_TIER.subsequence
+  );
+  const itemsSorted = visible.sort((a, b) => a.tier - b.tier || a.index - b.index).map((entry) => entry.item);
+  return {
+    items: itemsSorted,
+    hiddenWeak: visible.length < scored.length ? scored.length - visible.length : 0,
+    hasStrong
+  };
 }
 function matchesSearch(name, query) {
   return searchTierForFields(query, [name]) > 0;
@@ -5473,6 +5481,68 @@ function mergeNames(...lists) {
 
 // client/src/App.tsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
+var SEARCH_HISTORY_KEY = "comic-wall-search-history-v1";
+function readSearchHistory() {
+  try {
+    const raw = window.localStorage.getItem(SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((value) => typeof value === "string").map((value) => value.trim()).filter(Boolean).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+function saveSearchHistory(values) {
+  try {
+    window.localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(values));
+  } catch {
+  }
+}
+function HighlightSearchText({ text, query }) {
+  const needle = normalizeSearchText(query);
+  if (!needle) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, { children: text });
+  let normalized = "";
+  const startMap = [];
+  const endMap = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const piece = normalizeSearchText(text[index] ?? "");
+    for (const char of piece) {
+      normalized += char;
+      startMap.push(index);
+      endMap.push(index + 1);
+    }
+  }
+  const ranges = [];
+  let from = 0;
+  while (from < normalized.length) {
+    const found = normalized.indexOf(needle, from);
+    if (found < 0) break;
+    ranges.push([
+      startMap[found],
+      endMap[found + needle.length - 1]
+    ]);
+    from = found + needle.length;
+  }
+  if (ranges.length === 0) return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, { children: text });
+  const nodes = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start > cursor) nodes.push(text.slice(cursor, start));
+    nodes.push(
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        "mark",
+        {
+          className: "rounded bg-[var(--preorder-soft)] px-0.5 text-[var(--text)]",
+          children: text.slice(start, end)
+        },
+        `${start}-${end}`
+      )
+    );
+    cursor = end;
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(import_jsx_runtime6.Fragment, { children: nodes });
+}
 var TOKEN_ESTIMATE_ROWS = [
   { task: "\u6BCF\u65E5\u63A8\u8350", frequency: "\u6BCF\u5929 08:22", perRun: "3\u20136 \u4E07", perWeek: "21\u201342 \u4E07" },
   {
@@ -6482,6 +6552,11 @@ function App() {
   const queryClient2 = useQueryClient();
   const [tab, setTab] = (0, import_react4.useState)("wall");
   const [globalQuery, setGlobalQuery] = (0, import_react4.useState)("");
+  const [searchHistory, setSearchHistory] = (0, import_react4.useState)(
+    readSearchHistory
+  );
+  const [showWeakSearch, setShowWeakSearch] = (0, import_react4.useState)(false);
+  const [globalActiveIndex, setGlobalActiveIndex] = (0, import_react4.useState)(-1);
   const [visited, setVisited] = (0, import_react4.useState)(
     () => /* @__PURE__ */ new Set(["wall"])
   );
@@ -6834,26 +6909,60 @@ function App() {
     );
   }, [filteredItems, sortMode]);
   const globalQueryText = globalQuery.trim().toLowerCase();
+  (0, import_react4.useEffect)(() => {
+    setShowWeakSearch(false);
+    setGlobalActiveIndex(-1);
+  }, [globalQueryText]);
+  const rememberSearch = (value) => {
+    const cleaned = value.trim();
+    if (!cleaned) return;
+    setSearchHistory((previous) => {
+      const next = [
+        cleaned,
+        ...previous.filter((entry) => entry !== cleaned)
+      ].slice(0, 8);
+      saveSearchHistory(next);
+      return next;
+    });
+  };
+  const searchShortcuts = Array.from(
+    /* @__PURE__ */ new Set([
+      ...prefs.dc,
+      ...prefs.marvel,
+      ...prefs.artists,
+      ...prefs.series
+    ])
+  ).slice(0, 8);
+  const clearSearchHistory = () => {
+    setSearchHistory([]);
+    saveSearchHistory([]);
+  };
   const globalGroups = (0, import_react4.useMemo)(() => {
     if (!globalQueryText) return [];
     const groups = [
       {
         label: "\u63A8\u8350\u5899",
         ...(() => {
-          const found = rankSearch(globalQueryText, items, (item) => [
-            item.title_zh,
-            item.title_en,
-            item.creators,
-            item.characters.join(" "),
-            item.artist,
-            item.reason,
-            item.synopsis,
-            item.start_from,
-            item.publisher
-          ]);
+          const found = rankSearchDetailed(
+            globalQueryText,
+            items,
+            (item) => [
+              item.title_zh,
+              item.title_en,
+              item.creators,
+              item.characters.join(" "),
+              item.artist,
+              item.reason,
+              item.synopsis,
+              item.start_from,
+              item.publisher
+            ],
+            showWeakSearch
+          );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `wall-${item.id}`,
               label: item.title_zh,
               note: `${item.publisher} \xB7 ${item.title_en}`,
@@ -6869,13 +6978,19 @@ function App() {
       {
         label: "\u4E2D\u57CE\u964D\u4EF7",
         ...(() => {
-          const found = rankSearch(globalQueryText, deals.data?.deals ?? [], (deal) => [
-            deal.title,
-            deal.publisher_label
-          ]);
+          const found = rankSearchDetailed(
+            globalQueryText,
+            deals.data?.deals ?? [],
+            (deal) => [
+              deal.title,
+              deal.publisher_label
+            ],
+            showWeakSearch
+          );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((deal) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((deal) => ({
               key: `deal-${deal.id}`,
               label: deal.title,
               note: `${deal.publisher_label} \xB7 -${deal.discount_percent}%`,
@@ -6890,12 +7005,18 @@ function App() {
       {
         label: "\u8FD1\u671F\u70ED\u7092",
         ...(() => {
-          const found = rankSearch(globalQueryText, hot.data?.items ?? [], (comic) => [
-            comic.title
-          ]);
+          const found = rankSearchDetailed(
+            globalQueryText,
+            hot.data?.items ?? [],
+            (comic) => [
+              comic.title
+            ],
+            showWeakSearch
+          );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((comic) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((comic) => ({
               key: `hot-${comic.id}`,
               label: comic.title,
               note: "\u8FD1\u671F\u70ED\u7092 \xB7 \u53EA\u5C55\u793A",
@@ -6910,7 +7031,7 @@ function App() {
       {
         label: "\u65B0\u520A",
         ...(() => {
-          const found = rankSearch(
+          const found = rankSearchDetailed(
             globalQueryText,
             releases.data?.items ?? [],
             (item) => [
@@ -6921,11 +7042,13 @@ function App() {
               item.artist_preference,
               item.creators,
               item.note
-            ]
+            ],
+            showWeakSearch
           );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `release-${item.id}`,
               label: item.title,
               note: `${item.publisher_label} \xB7 ${item.release_date}`,
@@ -6940,7 +7063,7 @@ function App() {
       {
         label: "\u5DF2\u6536\u85CF",
         ...(() => {
-          const found = rankSearch(
+          const found = rankSearchDetailed(
             globalQueryText,
             (releases.data?.items ?? []).filter((item) => purchasedCount(item) > 0),
             (item) => [
@@ -6951,11 +7074,13 @@ function App() {
               item.artist_preference,
               item.creators,
               item.note
-            ]
+            ],
+            showWeakSearch
           );
           return {
-            total: found.length,
-            hits: found.slice(0, 4).map((item) => ({
+            total: found.items.length,
+            hiddenWeak: found.hiddenWeak,
+            hits: found.items.slice(0, 4).map((item) => ({
               key: `fav-${item.id}`,
               label: item.title,
               note: `\u5DF2\u6536\u85CF \xB7 ${purchasedVariants(item).map((variant) => variant.name).join("\u3001")}`,
@@ -6969,7 +7094,20 @@ function App() {
       }
     ];
     return groups.filter((group) => group.total > 0);
-  }, [globalQueryText, items, deals.data, hot.data, releases.data, openTab]);
+  }, [
+    globalQueryText,
+    items,
+    deals.data,
+    hot.data,
+    releases.data,
+    openTab,
+    showWeakSearch
+  ]);
+  const globalHiddenWeak = globalGroups.reduce(
+    (sum, group) => sum + group.hiddenWeak,
+    0
+  );
+  const globalFlatHits = globalGroups.flatMap((group) => group.hits);
   const headerWeekDue = releases.data ? releases.data.items.filter((item) => {
     const deadline = focDeadline(item.foc_date);
     return deadline !== null && !isPreorderClosed2(item) && daysBetween(todayLocal(), deadline) >= 0 && daysBetween(todayLocal(), deadline) <= daysToSunday();
@@ -7125,7 +7263,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.17.0"
+                    children: "v1.18.0"
                   }
                 )
               ] }),
@@ -7285,45 +7423,167 @@ function App() {
             type: "search",
             value: globalQuery,
             onChange: (event) => setGlobalQuery(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key === "ArrowDown" && globalFlatHits.length > 0) {
+                event.preventDefault();
+                setGlobalActiveIndex(
+                  (index) => index < 0 ? 0 : Math.min(globalFlatHits.length - 1, index + 1)
+                );
+              } else if (event.key === "ArrowUp" && globalFlatHits.length > 0) {
+                event.preventDefault();
+                setGlobalActiveIndex(
+                  (index) => index <= 0 ? globalFlatHits.length - 1 : index - 1
+                );
+              } else if (event.key === "Enter") {
+                const pick = globalFlatHits[globalActiveIndex] ?? globalFlatHits[0];
+                if (pick) {
+                  event.preventDefault();
+                  rememberSearch(globalQuery);
+                  pick.onPick();
+                }
+              } else if (event.key === "Escape") {
+                setGlobalQuery("");
+                setGlobalActiveIndex(-1);
+              }
+            },
             placeholder: "\u4E94\u9875\u5168\u5C40\u641C\u7D22\uFF1A\u63A8\u8350\u5899 / \u4E2D\u57CE / \u70ED\u7092 / \u65B0\u520A / \u5DF2\u6536\u85CF",
             "aria-label": "\u4E94\u9875\u5168\u5C40\u641C\u7D22",
+            "aria-controls": "global-search-results",
+            "aria-activedescendant": globalActiveIndex >= 0 && globalFlatHits[globalActiveIndex] ? `global-search-hit-${globalFlatHits[globalActiveIndex].key}` : void 0,
             className: "min-h-11 w-full rounded-lg border border-[var(--line)] bg-[var(--chip)] px-3 text-sm outline-none focus-visible:border-[var(--text)]"
           }
         ),
-        globalQueryText.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        globalQueryText.length === 0 && (searchHistory.length > 0 || searchShortcuts.length > 0) && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--dim)]", children: [
+          searchHistory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold", children: "\u6700\u8FD1\u641C\u7D22" }),
+            searchHistory.map((term) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "button",
+              {
+                type: "button",
+                onClick: () => setGlobalQuery(term),
+                className: "min-h-8 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]",
+                children: term
+              },
+              `history-${term}`
+            )),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "button",
+              {
+                type: "button",
+                onClick: clearSearchHistory,
+                className: "min-h-8 underline underline-offset-2",
+                children: "\u6E05\u9664\u5386\u53F2"
+              }
+            )
+          ] }),
+          searchShortcuts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "ml-1 font-bold", children: "\u5FEB\u6377\u641C\u7D22" }),
+            searchShortcuts.map((term) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "button",
+              {
+                type: "button",
+                onClick: () => setGlobalQuery(term),
+                className: "min-h-8 rounded-full border border-dashed border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]",
+                children: term
+              },
+              `shortcut-${term}`
+            ))
+          ] })
+        ] }),
+        globalQueryText.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
           "div",
           {
+            id: "global-search-results",
             role: "region",
             "aria-label": "\u5168\u5C40\u641C\u7D22\u7ED3\u679C",
             className: "mt-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3",
-            children: globalGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "text-sm text-[var(--dim)]", children: [
-              "\u4E94\u9875\u91CC\u90FD\u6CA1\u6709\u627E\u5230\u300C",
-              globalQuery.trim(),
-              "\u300D\u3002"
-            ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid gap-3 sm:grid-cols-2", children: globalGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": `${group.label}\u641C\u7D22\u7ED3\u679C ${group.total} \u6761`, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h2", { className: "text-xs font-black text-[var(--text)]", children: [
-                group.label,
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-1 font-normal text-[var(--dim)]", children: [
-                  "\u5171 ",
-                  group.total,
-                  " \u6761",
-                  group.total > group.hits.length ? `\uFF08\u663E\u793A\u524D ${group.hits.length} \u6761\uFF09` : ""
-                ] })
-              ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-1 flex flex-col gap-1", children: group.hits.map((hitItem) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
-                "button",
+            children: [
+              globalHiddenWeak > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                "p",
                 {
-                  type: "button",
-                  onClick: hitItem.onPick,
-                  className: "flex min-h-11 w-full flex-col items-start justify-center rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)]",
+                  role: "status",
+                  className: "mb-2 flex flex-wrap items-center gap-1 text-xs leading-relaxed text-[var(--dim)]",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-sm font-bold", children: hitItem.label }),
-                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-xs text-[var(--dim)]", children: hitItem.note })
+                    "\u5F3A\u547D\u4E2D\u4F18\u5148\uFF0C\u5DF2\u9690\u85CF ",
+                    globalHiddenWeak,
+                    " \u6761\u5F31\u5339\u914D\uFF08\u82F1\u6587\u5355\u5355\u8BCD\u5B50\u5E8F\u5217\uFF09\u3002",
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => setShowWeakSearch(true),
+                        className: "min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]",
+                        children: "\u4ECD\u7136\u663E\u793A\u66F4\u591A"
+                      }
+                    )
                   ]
-                },
-                hitItem.key
-              )) })
-            ] }, group.label)) })
+                }
+              ),
+              showWeakSearch && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mb-2 flex flex-wrap items-center gap-1 text-xs text-[var(--dim)]", children: [
+                "\u5DF2\u663E\u793A\u5F31\u5339\u914D\u3002",
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => setShowWeakSearch(false),
+                    className: "min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-2.5 text-xs font-bold text-[var(--text)]",
+                    children: "\u53EA\u663E\u793A\u5F3A\u5339\u914D"
+                  }
+                )
+              ] }),
+              globalGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "text-sm text-[var(--dim)]", children: [
+                "\u4E94\u9875\u91CC\u90FD\u6CA1\u6709\u627E\u5230\u300C",
+                globalQuery.trim(),
+                "\u300D\u3002"
+              ] }) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "grid gap-3 sm:grid-cols-2", children: globalGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("section", { "aria-label": `${group.label}\u641C\u7D22\u7ED3\u679C ${group.total} \u6761`, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("h2", { className: "text-xs font-black text-[var(--text)]", children: [
+                  group.label,
+                  /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "ml-1 font-normal text-[var(--dim)]", children: [
+                    "\u5171 ",
+                    group.total,
+                    " \u6761",
+                    group.total > group.hits.length ? `\uFF08\u663E\u793A\u524D ${group.hits.length} \u6761\uFF09` : ""
+                  ] })
+                ] }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "mt-1 flex flex-col gap-1", children: group.hits.map((hitItem) => {
+                  const flatIndex = globalFlatHits.findIndex(
+                    (hit) => hit.key === hitItem.key
+                  );
+                  const active = flatIndex === globalActiveIndex;
+                  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+                    "button",
+                    {
+                      id: `global-search-hit-${hitItem.key}`,
+                      type: "button",
+                      "aria-current": active ? "true" : void 0,
+                      onMouseEnter: () => setGlobalActiveIndex(flatIndex),
+                      onClick: () => {
+                        rememberSearch(globalQuery);
+                        hitItem.onPick();
+                      },
+                      className: `flex min-h-11 w-full flex-col items-start justify-center rounded-lg border bg-[var(--bg)] px-2.5 py-1 text-left hover:border-[var(--text)] ${active ? "border-[var(--text)] ring-2 ring-[var(--accent)]" : "border-[var(--line)]"}`,
+                      children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-sm font-bold", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                          HighlightSearchText,
+                          {
+                            text: hitItem.label,
+                            query: globalQuery
+                          }
+                        ) }),
+                        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "w-full truncate text-xs text-[var(--dim)]", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                          HighlightSearchText,
+                          {
+                            text: hitItem.note,
+                            query: globalQuery
+                          }
+                        ) })
+                      ]
+                    },
+                    hitItem.key
+                  );
+                }) })
+              ] }, group.label)) })
+            ]
           }
         )
       ] }),

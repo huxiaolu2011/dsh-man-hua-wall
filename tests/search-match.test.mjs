@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   matchTier,
   rankSearch,
+  rankSearchDetailed,
   searchTierForFields,
 } from "../client/src/search-match.ts";
 
@@ -61,6 +62,15 @@ check("rankSearch hides single-word subsequence when a strong hit exists", () =>
 });
 check("rankSearch keeps weak matches when there is no strong hit", () => {
   assert.deepEqual(rankSearch("sprmn", ["Wonder Woman", "Superman"], (x) => [x]), ["Superman"]);
+});
+check("rankSearchDetailed reports hidden weak matches and can reveal them", () => {
+  const rows = ["Superman", "Spriggan", "Spider-Man"];
+  const strict = rankSearchDetailed("spr", rows, (x) => [x]);
+  assert.deepEqual(strict.items, ["Spriggan"]);
+  assert.equal(strict.hiddenWeak, 2);
+  const loose = rankSearchDetailed("spr", rows, (x) => [x], true);
+  assert.deepEqual(loose.items, ["Spriggan", "Superman", "Spider-Man"]);
+  assert.equal(loose.hiddenWeak, 0);
 });
 
 if (process.exitCode) {

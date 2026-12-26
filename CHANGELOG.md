@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.0 — 2026-12-26（本地更新，未发布）
+
+- `rankSearchDetailed` 新增隐藏弱匹配计数与 includeWeak 开关；原 rankSearch 行为不变，加 1 个测试（总 61 checks）。
+- 全局搜索结果高亮命中关键词（NFKC/大小写/去标点归一化后映射原文字段）；搜索框支持 ↑↓ 选结果、Enter 打开、Esc 清空，aria-activedescendant 指向当前命中。
+- 搜索历史存 `localStorage` 键 `comic-wall-search-history-v1`（最多 8 条，可清空）；空查询时显示最近搜索与当前偏好（角色/画师/系列）快捷词。
+- 强命中存在时显示「已隐藏 N 条弱匹配（英文单单词子序列）」，可点「仍然显示更多」；显示弱匹配后可用「只显示强匹配」还原。
+
 ## 1.17.0 — 2026-12-26（本地更新，未发布）
 
 - 手动添加明确说明：只保存填写内容，不自动查封面/价格/估值；填 LOCG 编号（纯数字或 /comic/ 链接）后，保存时把 source 指向 LOCG 页面（`source_name=LOCG`, `source_url=.../comic/<id>`）。

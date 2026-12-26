@@ -366,7 +366,7 @@ export function apply(ctx) {
             return sendJson(res, 200, {
               ok: true,
               name,
-              version: "1.17.0",
+              version: "1.18.0",
               actions: Object.keys(rt.actions).length,
               dataDir: rt.paths.dataDir,
               dbFile: rt.paths.dbFile,

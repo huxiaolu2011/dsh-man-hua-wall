@@ -131,11 +131,12 @@ export function searchTierForFields(
  * 过滤、分档排序、强压弱：只要出现前缀/包含（≤3 档）命中，就隐藏
  * 第 6 档的单单词子序列误联想；同档保持原始顺序。
  */
-export function rankSearch<T>(
+export function rankSearchDetailed<T>(
   query: string,
   items: T[],
   fieldsOf: (item: T) => Array<string | null | undefined>,
-): T[] {
+  includeWeak = false,
+): { items: T[]; hiddenWeak: number; hasStrong: boolean } {
   const scored = items
     .map((item, index) => ({
       item,
@@ -146,10 +147,26 @@ export function rankSearch<T>(
   const hasStrong = scored.some(
     (entry) => entry.tier >= 1 && entry.tier <= SEARCH_TIER.chineseContains + 0,
   );
-  return scored
-    .filter((entry) => !hasStrong || entry.tier !== SEARCH_TIER.subsequence)
+  const visible = scored.filter(
+    (entry) =>
+      includeWeak || !hasStrong || entry.tier !== SEARCH_TIER.subsequence,
+  );
+  const itemsSorted = visible
     .sort((a, b) => a.tier - b.tier || a.index - b.index)
     .map((entry) => entry.item);
+  return {
+    items: itemsSorted,
+    hiddenWeak: visible.length < scored.length ? scored.length - visible.length : 0,
+    hasStrong,
+  };
+}
+
+export function rankSearch<T>(
+  query: string,
+  items: T[],
+  fieldsOf: (item: T) => Array<string | null | undefined>,
+): T[] {
+  return rankSearchDetailed(query, items, fieldsOf).items;
 }
 
 export function matchesSearch(name: string, query: string): boolean {
