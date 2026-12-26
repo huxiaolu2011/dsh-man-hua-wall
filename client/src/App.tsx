@@ -26,6 +26,7 @@ import {
   isPreorderClosed as isPreorderClosedOn,
 } from "./release-window";
 import { favoriteSeriesOf, groupByFavoriteSeries } from "./favorite-series";
+import { CLASSIC_POOL } from "./classicPool";
 import {
   PreferenceSheet,
   PREF_META,
@@ -510,13 +511,13 @@ function CapabilitySheet({ onClose }: { onClose: () => void }) {
             <li>全局搜索强压弱、命中高亮、↑↓/Enter/Esc、本地搜索历史与偏好快捷词。</li>
             <li>新刊来源与核查日期、中城发现日；讨论度和升值标「AI 估」并带查于/评于日期。</li>
             <li>已收藏状态/出版社/渠道筛选、批量改状态/位置/渠道/出售状态、批量移出/导出、快速到货/在读/读完、复制当前顺序清单。</li>
-            <li>手动添加明确只保存填写内容；有 LOCG 编号时可「LOCG 一键补全」空白画师/编剧。</li>
+            <li>手动添加的书名联想候选包含经典池 60 本；手动添加只保存填写内容，有 LOCG 编号时可「LOCG 一键补全」空白画师/编剧。</li>
             <li>后台脚本任务运行状态、最近 30 次历史与失败原因；任务历史和日志脱敏本机路径/邮箱。</li>
             <li>页头「更多」折叠次要操作；各页空状态有可执行按钮；键盘焦点和 reduced-motion 支持。</li>
           </ul>
           <h3 className="mt-3 font-bold">暂未支持 / 已知限制</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]">
-            <li>出版社偏好扫描、经典池 60 本尚未实现。</li>
+            <li>出版社偏好扫描尚未实现（偏好仍是角色/画师/系列三组）。</li>
             <li>LOCG 一键补全不补封面、不会自动重试；需要手动添加时填 LOCG 编号。</li>
             <li>搜索每组最多显示前 4 条，没有「查看全部 N 条」入口。</li>
             <li>推荐墙数据模型没有单条来源字段，仅显示讨论度查证日期。</li>
@@ -2498,7 +2499,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.21.0
+                v1.22.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -5220,7 +5221,7 @@ function buildTitleSuggestions(
       publisher: item.publisher_label,
       series: item.series_preference ?? undefined,
     });
-  // 候选来源顺序：新刊日历 → 已收藏 → 推荐墙 → 偏好角色/系列 → 中英别名。
+  // 候选来源顺序：新刊日历 → 已收藏 → 推荐墙 → 经典池 60 本 → 偏好角色/系列 → 中英别名。
   for (const item of releases?.items ?? []) {
     if (purchasedCount(item) === 0) addRelease(item, false);
   }
@@ -5240,6 +5241,24 @@ function buildTitleSuggestions(
         publisher: item.publisher,
       });
     }
+  }
+  for (const entry of CLASSIC_POOL) {
+    const zh = (entry.title_cn ?? "").trim();
+    const en = (entry.title_en ?? "").trim();
+    if (!zh && !en) continue;
+    add({
+      value: zh || en,
+      label: zh || en,
+      sub: `经典池 60 本${en ? ` · ${en}` : ""}`,
+      aliases: [
+        zh,
+        en,
+        entry.characters ?? "",
+        entry.writer ?? "",
+        entry.artist ?? "",
+      ].filter(Boolean),
+      publisher: entry.publisher || undefined,
+    });
   }
   for (const name of wall?.preferences?.dc ?? []) {
     add({

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.0 — 2026-12-26（本地更新，未发布）
+
+- 从原项目包恢复 `client/src/classicPool.ts`（60 本，已校验长度 60）；`buildTitleSuggestions` 候选源顺序补经典池：新刊日历 → 已收藏 → 推荐墙 → 经典池 60 本 → 偏好名 → 中英别名；别名含中文/英文名、角色、编剧、画师。
+- 能力说明页更新：经典池 60 本列为已支持（书名联想候选）；未实现项只剩出版社偏好扫描（偏好仍为角色/画师/系列三组）。
+
 ## 1.21.0 — 2026-12-26（本地更新，未发布）
 
 - 日志脱敏：scheduler 新增 sanitizeSchedulerMessage，任务结果/失败消息与 history 中 Windows/Unix 用户路径换 `<路径>`、邮箱换 `<邮箱>`；载入旧 scheduler.json 也清洗 lastMessage 与 history；runtime 导出该函数并已做直接测试。

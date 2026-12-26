@@ -4691,6 +4691,670 @@ function groupByFavoriteSeries(items) {
   return [...groups.values()];
 }
 
+// client/src/classicPool.ts
+var CLASSIC_POOL = [
+  {
+    "publisher": "DC",
+    "title_cn": "\u5168\u660E\u661F\u8D85\u4EBA",
+    "title_en": "All-Star Superman",
+    "writer": "Grant Morrison",
+    "artist": "Frank Quitely",
+    "characters": "\u8D85\u4EBA",
+    "tags": "\u7ECF\u5178;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "12\u671F\u5B8C\u7ED3\u76F4\u63A5\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8D85\u4EBA\u7C89\u788E\u4E09K\u515A",
+    "title_en": "Superman Smashes the Klan",
+    "writer": "Gene Luen Yang",
+    "artist": "Gurihiru",
+    "characters": "\u8D85\u4EBA",
+    "tags": "\u5168\u5E74\u9F84;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8D85\u4EBA\uFF1A\u56DB\u5B63",
+    "title_en": "Superman for All Seasons",
+    "writer": "Jeph Loeb",
+    "artist": "Tim Sale",
+    "characters": "\u8D85\u4EBA",
+    "tags": "\u8D77\u6E90;\u6E29\u60C5",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8D85\u4EBA\u4E4B\u6B7B",
+    "title_en": "The Death of Superman",
+    "writer": "Dan Jurgens \u7B49",
+    "artist": "Jon Bogdanove \u7B49",
+    "characters": "\u8D85\u4EBA",
+    "tags": "\u5927\u4E8B\u4EF6;\u7ECF\u5178",
+    "entry_note": "\u4ECE\u5408\u8BA2\u672C\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u738B\u56FD\u964D\u4E34",
+    "title_en": "Kingdom Come",
+    "writer": "Mark Waid",
+    "artist": "Alex Ross",
+    "characters": "\u8D85\u4EBA;\u8759\u8760\u4FA0;\u795E\u5947\u5973\u4FA0",
+    "tags": "\u672A\u6765;\u7ED8\u753B",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u7B2C\u4E00\u5E74",
+    "title_en": "Batman: Year One",
+    "writer": "Frank Miller",
+    "artist": "David Mazzucchelli",
+    "characters": "\u8759\u8760\u4FA0",
+    "tags": "\u8D77\u6E90;\u9ED1\u8272",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u957F\u4E07\u5723\u8282",
+    "title_en": "Batman: The Long Halloween",
+    "writer": "Jeph Loeb",
+    "artist": "Tim Sale",
+    "characters": "\u8759\u8760\u4FA0",
+    "tags": "\u60AC\u7591;\u53CD\u6D3E\u7FA4\u50CF",
+    "entry_note": "13\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u81F4\u547D\u73A9\u7B11",
+    "title_en": "Batman: The Killing Joke",
+    "writer": "Alan Moore",
+    "artist": "Brian Bolland",
+    "characters": "\u8759\u8760\u4FA0;\u5C0F\u4E11",
+    "tags": "\u7ECF\u5178;\u77ED\u7BC7",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u9ED1\u6697\u9A91\u58EB\u5F52\u6765",
+    "title_en": "Batman: The Dark Knight Returns",
+    "writer": "Frank Miller",
+    "artist": "Frank Miller",
+    "characters": "\u8759\u8760\u4FA0",
+    "tags": "\u672A\u6765;\u7ECF\u5178",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u7F04\u9ED8",
+    "title_en": "Batman: Hush",
+    "writer": "Jeph Loeb",
+    "artist": "Jim Lee",
+    "characters": "\u8759\u8760\u4FA0",
+    "tags": "\u53CD\u6D3E\u7FA4\u50CF;\u5165\u95E8",
+    "entry_note": "12\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u5B88\u671B\u8005",
+    "title_en": "Watchmen",
+    "writer": "Alan Moore",
+    "artist": "Dave Gibbons",
+    "characters": "\u7F57\u590F;\u66FC\u54C8\u987F\u535A\u58EB",
+    "tags": "\u7ECF\u5178;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "12\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "V\u5B57\u4EC7\u6740\u961F",
+    "title_en": "V for Vendetta",
+    "writer": "Alan Moore",
+    "artist": "David Lloyd",
+    "characters": "V",
+    "tags": "\u7ECF\u5178;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u6C99\u4EBA\uFF1A\u5E8F\u66F2\u4E0E\u591C\u66F2",
+    "title_en": "The Sandman: Preludes & Nocturnes",
+    "writer": "Neil Gaiman",
+    "artist": "Sam Kieth \u7B49",
+    "characters": "\u7761\u9B54",
+    "tags": "\u5947\u5E7B;\u9ED1\u6697",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u6CBC\u6CFD\u602A\u7269\uFF1A\u8D77\u6E90",
+    "title_en": "Swamp Thing: Saga of the Swamp Thing",
+    "writer": "Alan Moore",
+    "artist": "Stephen Bissette",
+    "characters": "\u6CBC\u6CFD\u602A\u7269",
+    "tags": "\u6050\u6016;\u7ECF\u5178",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u52A8\u7269\u4FA0",
+    "title_en": "Animal Man",
+    "writer": "Grant Morrison",
+    "artist": "Chas Truog",
+    "characters": "\u52A8\u7269\u4FA0",
+    "tags": "\u5143\u53D9\u4E8B;\u51B7\u95E8\u4F73\u4F5C",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u672B\u65E5\u5DE1\u903B\u961F",
+    "title_en": "Doom Patrol",
+    "writer": "Grant Morrison",
+    "artist": "Richard Case",
+    "characters": "\u672B\u65E5\u5DE1\u903B\u961F",
+    "tags": "\u602A\u8BDE;\u51B7\u95E8\u4F73\u4F5C",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u6B63\u4E49\u8054\u76DF\uFF1A\u65B0\u8FB9\u7586",
+    "title_en": "DC: The New Frontier",
+    "writer": "Darwyn Cooke",
+    "artist": "Darwyn Cooke",
+    "characters": "\u6B63\u4E49\u8054\u76DF",
+    "tags": "\u590D\u53E4;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u95EA\u7535\u4FA0\uFF1A\u95EA\u70B9",
+    "title_en": "Flashpoint",
+    "writer": "Geoff Johns",
+    "artist": "Andy Kubert",
+    "characters": "\u95EA\u7535\u4FA0;\u8759\u8760\u4FA0",
+    "tags": "\u5927\u4E8B\u4EF6;\u5E73\u884C\u4E16\u754C",
+    "entry_note": "5\u671F\u4E3B\u7EBF",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u7EFF\u706F\u4FA0\uFF1A\u91CD\u751F",
+    "title_en": "Green Lantern: Rebirth",
+    "writer": "Geoff Johns",
+    "artist": "Ethan Van Sciver",
+    "characters": "\u7EFF\u706F\u4FA0",
+    "tags": "\u91CD\u542F;\u5165\u95E8",
+    "entry_note": "6\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u795E\u5947\u5973\u4FA0\uFF1A\u8840\u8109",
+    "title_en": "Wonder Woman: Blood",
+    "writer": "Brian Azzarello",
+    "artist": "Cliff Chiang",
+    "characters": "\u795E\u5947\u5973\u4FA0",
+    "tags": "\u795E\u8BDD;\u91CD\u542F",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u6D77\u738B\uFF1A\u738B\u5EA7\u7A7A\u60AC",
+    "title_en": "Aquaman: The Trench",
+    "writer": "Geoff Johns",
+    "artist": "Ivan Reis",
+    "characters": "\u6D77\u738B",
+    "tags": "\u5165\u95E8;\u6050\u6016",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u5C11\u5973\u4EEC",
+    "title_en": "Batgirls Vol.1: One Way or Another",
+    "writer": "Becky Cloonan / Michael W. Conrad",
+    "artist": "Jorge Corona",
+    "characters": "\u8759\u8760\u5C11\u5973",
+    "tags": "\u9752\u6625;\u65E5\u5E38",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u66B4\u72FC\uFF1A\u6700\u540E\u7684\u67E5\u5C3C\u4E9A\u4EBA",
+    "title_en": "Lobo: The Last Czarnian",
+    "writer": "Keith Giffen / Alan Grant",
+    "artist": "Simon Bisley",
+    "characters": "\u66B4\u72FC",
+    "tags": "\u66B4\u529B;\u559C\u5267",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u5730\u72F1\u795E\u63A2\uFF1A\u5371\u9669\u4E60\u60EF",
+    "title_en": "Hellblazer: Dangerous Habits",
+    "writer": "Garth Ennis",
+    "artist": "William Simpson",
+    "characters": "\u5EB7\u65AF\u5766\u4E01",
+    "tags": "\u6050\u6016;\u7ECF\u5178",
+    "entry_note": "\u4ECE\u8BE5\u5377\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u4F20\u6559\u58EB",
+    "title_en": "Preacher",
+    "writer": "Garth Ennis",
+    "artist": "Steve Dillon",
+    "characters": "\u6770\u897F\xB7\u5361\u65AF\u7279",
+    "tags": "\u516C\u8DEF;\u9ED1\u6697",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u795E\u5947\u961F\u957F\uFF1A\u6C99\u8D5E",
+    "title_en": "Shazam!",
+    "writer": "Geoff Johns",
+    "artist": "Gary Frank",
+    "characters": "\u6C99\u8D5E",
+    "tags": "\u8D77\u6E90;\u5168\u5E74\u9F84",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u5C11\u5E74\u6CF0\u5766\uFF1A\u72B9\u5927\u5951\u7EA6",
+    "title_en": "The New Teen Titans: The Judas Contract",
+    "writer": "Marv Wolfman",
+    "artist": "George Perez",
+    "characters": "\u5C11\u5E74\u6CF0\u5766",
+    "tags": "\u7ECF\u5178;\u56E2\u961F",
+    "entry_note": "\u4ECE\u8BE5\u5377\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u81EA\u6740\u5C0F\u961F\uFF1A\u8BD5\u91D1\u77F3",
+    "title_en": "Suicide Squad: Trial by Fire",
+    "writer": "John Ostrander",
+    "artist": "Luke McDonnell",
+    "characters": "\u81EA\u6740\u5C0F\u961F",
+    "tags": "\u56E2\u961F;\u653F\u6CBB",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8759\u8760\u4FA0\uFF1A\u9ED1\u767D\u4E16\u754C",
+    "title_en": "Batman: Black and White",
+    "writer": "\u591A\u4EBA",
+    "artist": "\u591A\u4EBA",
+    "characters": "\u8759\u8760\u4FA0",
+    "tags": "\u77ED\u7BC7\u96C6;\u753B\u5E08\u5C55",
+    "entry_note": "\u4EFB\u9009\u77ED\u7BC7",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "DC",
+    "title_cn": "\u8D85\u4EBA\uFF1A\u7EA2\u8272\u4E4B\u5B50",
+    "title_en": "Superman: Red Son",
+    "writer": "Mark Millar",
+    "artist": "Dave Johnson",
+    "characters": "\u8D85\u4EBA",
+    "tags": "\u5E73\u884C\u4E16\u754C;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "3\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u8718\u86DB\u4FA0\uFF1A\u730E\u4EBA\u7684\u6700\u540E\u4E00\u730E",
+    "title_en": "Spider-Man: Kraven's Last Hunt",
+    "writer": "J.M. DeMatteis",
+    "artist": "Mike Zeck",
+    "characters": "\u8718\u86DB\u4FA0",
+    "tags": "\u9ED1\u6697;\u7ECF\u5178",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u8718\u86DB\u4FA0\uFF1A\u84DD",
+    "title_en": "Spider-Man: Blue",
+    "writer": "Jeph Loeb",
+    "artist": "Tim Sale",
+    "characters": "\u8718\u86DB\u4FA0",
+    "tags": "\u6E29\u60C5;\u56DE\u5FC6",
+    "entry_note": "6\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u7EC8\u6781\u8718\u86DB\u4FA0",
+    "title_en": "Ultimate Spider-Man",
+    "writer": "Brian Michael Bendis",
+    "artist": "Mark Bagley",
+    "characters": "\u8718\u86DB\u4FA0",
+    "tags": "\u91CD\u542F;\u5165\u95E8",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u91D1\u521A\u72FC",
+    "title_en": "Wolverine",
+    "writer": "Chris Claremont",
+    "artist": "Frank Miller",
+    "characters": "\u91D1\u521A\u72FC",
+    "tags": "\u7ECF\u5178;\u65E5\u672C",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u66AE\u72FC\u5BFB\u4E61",
+    "title_en": "Wolverine: Old Man Logan",
+    "writer": "Mark Millar",
+    "artist": "Steve McNiven",
+    "characters": "\u91D1\u521A\u72FC",
+    "tags": "\u672A\u6765;\u516C\u8DEF",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "X\u6218\u8B66\uFF1A\u9ED1\u51E4\u51F0\u4F20\u5947",
+    "title_en": "The Dark Phoenix Saga",
+    "writer": "Chris Claremont",
+    "artist": "John Byrne",
+    "characters": "X\u6218\u8B66;\u51E4\u51F0\u5973",
+    "tags": "\u7ECF\u5178;\u5927\u4E8B\u4EF6",
+    "entry_note": "\u4ECE\u8BE5\u5377\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "X\u6218\u8B66\uFF1A\u5929\u8D50",
+    "title_en": "X-Men: God Loves Man Kills",
+    "writer": "Chris Claremont",
+    "artist": "Brent Anderson",
+    "characters": "X\u6218\u8B66",
+    "tags": "\u7ECF\u5178;\u8BAE\u9898",
+    "entry_note": "\u4E00\u672C\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u65B0X\u6218\u8B66",
+    "title_en": "New X-Men",
+    "writer": "Grant Morrison",
+    "artist": "Frank Quitely",
+    "characters": "X\u6218\u8B66",
+    "tags": "\u91CD\u542F;\u602A\u8BDE",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u60CA\u5947X\u6218\u8B66",
+    "title_en": "Astonishing X-Men",
+    "writer": "Joss Whedon",
+    "artist": "John Cassaday",
+    "characters": "X\u6218\u8B66",
+    "tags": "\u56E2\u961F;\u5165\u95E8",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u4E0D\u673D\u6D69\u514B",
+    "title_en": "Immortal Hulk",
+    "writer": "Al Ewing",
+    "artist": "Joe Bennett",
+    "characters": "\u6D69\u514B",
+    "tags": "\u6050\u6016;\u91CD\u542F",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u6D69\u514B\u661F\u7403",
+    "title_en": "Planet Hulk",
+    "writer": "Greg Pak",
+    "artist": "Carlo Pagulayan",
+    "characters": "\u6D69\u514B",
+    "tags": "\u89D2\u6597;\u5927\u4E8B\u4EF6",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u591C\u9B54\u4FA0\uFF1A\u91CD\u751F",
+    "title_en": "Daredevil: Born Again",
+    "writer": "Frank Miller",
+    "artist": "David Mazzucchelli",
+    "characters": "\u591C\u9B54\u4FA0",
+    "tags": "\u7ECF\u5178;\u9ED1\u6697",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u591C\u9B54\u4FA0\uFF1A\u65E0\u754F\u4E4B\u4EBA",
+    "title_en": "Daredevil: The Man Without Fear",
+    "writer": "Frank Miller",
+    "artist": "John Romita Jr.",
+    "characters": "\u591C\u9B54\u4FA0",
+    "tags": "\u8D77\u6E90",
+    "entry_note": "5\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u9E70\u773C\uFF1A\u6211\u7684\u4EBA\u751F\u5373\u6B66\u5668",
+    "title_en": "Hawkeye: My Life as a Weapon",
+    "writer": "Matt Fraction",
+    "artist": "David Aja",
+    "characters": "\u9E70\u773C",
+    "tags": "\u65E5\u5E38;\u8BBE\u8BA1\u611F",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u7F8E\u56FD\u961F\u957F\uFF1A\u51AC\u65E5\u6218\u58EB",
+    "title_en": "Captain America: The Winter Soldier",
+    "writer": "Ed Brubaker",
+    "artist": "Steve Epting",
+    "characters": "\u7F8E\u56FD\u961F\u957F;\u51AC\u5175",
+    "tags": "\u8C0D\u6218;\u7ECF\u5178",
+    "entry_note": "\u4ECE\u8BE5\u5377\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u94A2\u94C1\u4FA0\uFF1A\u7EDD\u5883\u75C5\u6BD2",
+    "title_en": "Iron Man: Extremis",
+    "writer": "Warren Ellis",
+    "artist": "Adi Granov",
+    "characters": "\u94A2\u94C1\u4FA0",
+    "tags": "\u8D77\u6E90\u91CD\u8FF0",
+    "entry_note": "6\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u96F7\u795E\uFF1A\u8BF8\u795E\u9EC4\u660F",
+    "title_en": "Thor: Ragnarok",
+    "writer": "Michael Avon Oeming",
+    "artist": "Andrea Di Vito",
+    "characters": "\u96F7\u795E",
+    "tags": "\u795E\u8BDD;\u7EC8\u5C40",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u9ED1\u8C79\uFF1A\u8C01\u662F\u9ED1\u8C79",
+    "title_en": "Black Panther: Who Is the Black Panther?",
+    "writer": "Reginald Hudlin",
+    "artist": "John Romita Jr.",
+    "characters": "\u9ED1\u8C79",
+    "tags": "\u8D77\u6E90;\u653F\u6CBB",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u5947\u5F02\u535A\u58EB\uFF1A\u8A93\u8A00",
+    "title_en": "Doctor Strange: The Oath",
+    "writer": "Brian K. Vaughan",
+    "artist": "Marcos Martin",
+    "characters": "\u5947\u5F02\u535A\u58EB",
+    "tags": "\u5165\u95E8;\u5B8C\u6574\u6545\u4E8B",
+    "entry_note": "5\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u795E\u5947\u56DB\u4FA0\uFF1A\u7EC8\u6781",
+    "title_en": "Ultimate Fantastic Four",
+    "writer": "Brian Michael Bendis / Mark Millar",
+    "artist": "Adam Kubert",
+    "characters": "\u795E\u5947\u56DB\u4FA0",
+    "tags": "\u91CD\u542F;\u5165\u95E8",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u590D\u4EC7\u8005\uFF1A\u7EC8\u6781\u6218\u961F",
+    "title_en": "The Ultimates",
+    "writer": "Mark Millar",
+    "artist": "Bryan Hitch",
+    "characters": "\u590D\u4EC7\u8005",
+    "tags": "\u91CD\u542F;\u5927\u573A\u9762",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u5185\u6218",
+    "title_en": "Civil War",
+    "writer": "Mark Millar",
+    "artist": "Steve McNiven",
+    "characters": "\u94A2\u94C1\u4FA0;\u7F8E\u56FD\u961F\u957F;\u8718\u86DB\u4FA0",
+    "tags": "\u5927\u4E8B\u4EF6",
+    "entry_note": "7\u671F\u4E3B\u7EBF",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u65E0\u9650\u624B\u5957",
+    "title_en": "The Infinity Gauntlet",
+    "writer": "Jim Starlin",
+    "artist": "George Perez / Ron Lim",
+    "characters": "\u706D\u9738;\u590D\u4EC7\u8005",
+    "tags": "\u5927\u4E8B\u4EF6;\u7ECF\u5178",
+    "entry_note": "6\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u6F2B\u5A01\u5B87\u5B99\uFF1A\u5947\u8FF9",
+    "title_en": "Marvels",
+    "writer": "Kurt Busiek",
+    "artist": "Alex Ross",
+    "characters": "\u8718\u86DB\u4FA0;X\u6218\u8B66",
+    "tags": "\u7ED8\u753B;\u65C1\u89C2\u8005\u89C6\u89D2",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u60E9\u7F5A\u8005\uFF1A\u6B22\u8FCE\u56DE\u6765\u5F17\u5170\u514B",
+    "title_en": "The Punisher: Welcome Back Frank",
+    "writer": "Garth Ennis",
+    "artist": "Steve Dillon",
+    "characters": "\u60E9\u7F5A\u8005",
+    "tags": "\u66B4\u529B;\u9ED1\u8272\u5E7D\u9ED8",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u6708\u5149\u9A91\u58EB\uFF1A\u4ECE\u6B7B\u8005\u4E2D\u5F52\u6765",
+    "title_en": "Moon Knight: From the Dead",
+    "writer": "Warren Ellis",
+    "artist": "Declan Shalvey",
+    "characters": "\u6708\u5149\u9A91\u58EB",
+    "tags": "\u77ED\u7BC7;\u8BBE\u8BA1\u611F",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u94F6\u6CB3\u62A4\u536B\u961F",
+    "title_en": "Guardians of the Galaxy",
+    "writer": "Dan Abnett / Andy Lanning",
+    "artist": "Paul Pelletier",
+    "characters": "\u661F\u7235;\u706B\u7BAD\u6D63\u718A",
+    "tags": "\u592A\u7A7A;\u56E2\u961F",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u60CA\u5947\u5973\u58EB\uFF1A\u65E0\u5E38\u6001",
+    "title_en": "Ms. Marvel: No Normal",
+    "writer": "G. Willow Wilson",
+    "artist": "Adrian Alphona",
+    "characters": "\u60CA\u5947\u5973\u58EB",
+    "tags": "\u9752\u6625;\u5165\u95E8",
+    "entry_note": "\u4ECE\u53771\u8BFB",
+    "difficulty": "\u4F4E"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u9ED1\u5BE1\u5987\uFF1A\u540D\u5B57\u53EB\u73AB\u7470",
+    "title_en": "Black Widow: The Name of the Rose",
+    "writer": "Marjorie Liu",
+    "artist": "Daniel Acuna",
+    "characters": "\u9ED1\u5BE1\u5987",
+    "tags": "\u8C0D\u6218",
+    "entry_note": "\u5B8C\u6574\u6545\u4E8B",
+    "difficulty": "\u4E2D"
+  },
+  {
+    "publisher": "Marvel",
+    "title_cn": "\u6B7B\u4F8D\uFF1A\u5706\u73AF",
+    "title_en": "Deadpool: The Circle Chase",
+    "writer": "Fabian Nicieza",
+    "artist": "Joe Madureira",
+    "characters": "\u6B7B\u4F8D",
+    "tags": "\u559C\u5267;\u7ECF\u5178",
+    "entry_note": "4\u671F\u5B8C\u7ED3",
+    "difficulty": "\u4F4E"
+  }
+];
+
 // client/src/preferences.tsx
 var import_react3 = require("react");
 
@@ -5890,13 +6554,13 @@ function CapabilitySheet({ onClose }) {
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5168\u5C40\u641C\u7D22\u5F3A\u538B\u5F31\u3001\u547D\u4E2D\u9AD8\u4EAE\u3001\u2191\u2193/Enter/Esc\u3001\u672C\u5730\u641C\u7D22\u5386\u53F2\u4E0E\u504F\u597D\u5FEB\u6377\u8BCD\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u65B0\u520A\u6765\u6E90\u4E0E\u6838\u67E5\u65E5\u671F\u3001\u4E2D\u57CE\u53D1\u73B0\u65E5\uFF1B\u8BA8\u8BBA\u5EA6\u548C\u5347\u503C\u6807\u300CAI \u4F30\u300D\u5E76\u5E26\u67E5\u4E8E/\u8BC4\u4E8E\u65E5\u671F\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5DF2\u6536\u85CF\u72B6\u6001/\u51FA\u7248\u793E/\u6E20\u9053\u7B5B\u9009\u3001\u6279\u91CF\u6539\u72B6\u6001/\u4F4D\u7F6E/\u6E20\u9053/\u51FA\u552E\u72B6\u6001\u3001\u6279\u91CF\u79FB\u51FA/\u5BFC\u51FA\u3001\u5FEB\u901F\u5230\u8D27/\u5728\u8BFB/\u8BFB\u5B8C\u3001\u590D\u5236\u5F53\u524D\u987A\u5E8F\u6E05\u5355\u3002" }),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u624B\u52A8\u6DFB\u52A0\u660E\u786E\u53EA\u4FDD\u5B58\u586B\u5199\u5185\u5BB9\uFF1B\u6709 LOCG \u7F16\u53F7\u65F6\u53EF\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u7A7A\u767D\u753B\u5E08/\u7F16\u5267\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u624B\u52A8\u6DFB\u52A0\u7684\u4E66\u540D\u8054\u60F3\u5019\u9009\u5305\u542B\u7ECF\u5178\u6C60 60 \u672C\uFF1B\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u586B\u5199\u5185\u5BB9\uFF0C\u6709 LOCG \u7F16\u53F7\u65F6\u53EF\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u7A7A\u767D\u753B\u5E08/\u7F16\u5267\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u540E\u53F0\u811A\u672C\u4EFB\u52A1\u8FD0\u884C\u72B6\u6001\u3001\u6700\u8FD1 30 \u6B21\u5386\u53F2\u4E0E\u5931\u8D25\u539F\u56E0\uFF1B\u4EFB\u52A1\u5386\u53F2\u548C\u65E5\u5FD7\u8131\u654F\u672C\u673A\u8DEF\u5F84/\u90AE\u7BB1\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u9875\u5934\u300C\u66F4\u591A\u300D\u6298\u53E0\u6B21\u8981\u64CD\u4F5C\uFF1B\u5404\u9875\u7A7A\u72B6\u6001\u6709\u53EF\u6267\u884C\u6309\u94AE\uFF1B\u952E\u76D8\u7126\u70B9\u548C reduced-motion \u652F\u6301\u3002" })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "mt-3 font-bold", children: "\u6682\u672A\u652F\u6301 / \u5DF2\u77E5\u9650\u5236" }),
               /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("ul", { className: "mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u51FA\u7248\u793E\u504F\u597D\u626B\u63CF\u3001\u7ECF\u5178\u6C60 60 \u672C\u5C1A\u672A\u5B9E\u73B0\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u51FA\u7248\u793E\u504F\u597D\u626B\u63CF\u5C1A\u672A\u5B9E\u73B0\uFF08\u504F\u597D\u4ECD\u662F\u89D2\u8272/\u753B\u5E08/\u7CFB\u5217\u4E09\u7EC4\uFF09\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "LOCG \u4E00\u952E\u8865\u5168\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF1B\u9700\u8981\u624B\u52A8\u6DFB\u52A0\u65F6\u586B LOCG \u7F16\u53F7\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u641C\u7D22\u6BCF\u7EC4\u6700\u591A\u663E\u793A\u524D 4 \u6761\uFF0C\u6CA1\u6709\u300C\u67E5\u770B\u5168\u90E8 N \u6761\u300D\u5165\u53E3\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u63A8\u8350\u5899\u6570\u636E\u6A21\u578B\u6CA1\u6709\u5355\u6761\u6765\u6E90\u5B57\u6BB5\uFF0C\u4EC5\u663E\u793A\u8BA8\u8BBA\u5EA6\u67E5\u8BC1\u65E5\u671F\u3002" }),
@@ -7449,7 +8113,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.21.0"
+                    children: "v1.22.0"
                   }
                 )
               ] }),
@@ -9780,6 +10444,24 @@ function buildTitleSuggestions(query, releases, wall) {
         publisher: item.publisher
       });
     }
+  }
+  for (const entry of CLASSIC_POOL) {
+    const zh2 = (entry.title_cn ?? "").trim();
+    const en = (entry.title_en ?? "").trim();
+    if (!zh2 && !en) continue;
+    add({
+      value: zh2 || en,
+      label: zh2 || en,
+      sub: `\u7ECF\u5178\u6C60 60 \u672C${en ? ` \xB7 ${en}` : ""}`,
+      aliases: [
+        zh2,
+        en,
+        entry.characters ?? "",
+        entry.writer ?? "",
+        entry.artist ?? ""
+      ].filter(Boolean),
+      publisher: entry.publisher || void 0
+    });
   }
   for (const name of wall?.preferences?.dc ?? []) {
     add({
