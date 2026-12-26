@@ -6556,14 +6556,14 @@ function CapabilitySheet({ onClose }) {
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5168\u5C40\u641C\u7D22\u5F3A\u538B\u5F31\u3001\u547D\u4E2D\u9AD8\u4EAE\u3001\u2191\u2193/Enter/Esc\u3001\u672C\u5730\u641C\u7D22\u5386\u53F2\u4E0E\u504F\u597D\u5FEB\u6377\u8BCD\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u65B0\u520A\u6765\u6E90\u4E0E\u6838\u67E5\u65E5\u671F\u3001\u4E2D\u57CE\u53D1\u73B0\u65E5\uFF1B\u8BA8\u8BBA\u5EA6\u548C\u5347\u503C\u6807\u300CAI \u4F30\u300D\u5E76\u5E26\u67E5\u4E8E/\u8BC4\u4E8E\u65E5\u671F\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5DF2\u6536\u85CF\u72B6\u6001/\u51FA\u7248\u793E/\u6E20\u9053\u7B5B\u9009\u3001\u6279\u91CF\u6539\u72B6\u6001/\u4F4D\u7F6E/\u6E20\u9053/\u51FA\u552E\u72B6\u6001\u3001\u6279\u91CF\u79FB\u51FA/\u5BFC\u51FA\u3001\u5FEB\u901F\u5230\u8D27/\u5728\u8BFB/\u8BFB\u5B8C\u3001\u590D\u5236\u5F53\u524D\u987A\u5E8F\u6E05\u5355\u3002" }),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u624B\u52A8\u6DFB\u52A0\u7684\u4E66\u540D\u8054\u60F3\u5019\u9009\u5305\u542B\u7ECF\u5178\u6C60 60 \u672C\uFF1B\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u586B\u5199\u5185\u5BB9\uFF0C\u6709 LOCG \u7F16\u53F7\u65F6\u53EF\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u7A7A\u767D\u753B\u5E08/\u7F16\u5267\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u624B\u52A8\u6DFB\u52A0\u7684\u4E66\u540D\u8054\u60F3\u5019\u9009\u5305\u542B\u7ECF\u5178\u6C60 60 \u672C\uFF1B\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u586B\u5199\u5185\u5BB9\uFF0C\u6709 LOCG \u7F16\u53F7\u65F6\u53EF\u70B9\u300CLOCG \u8865\u753B\u5E08/\u7F16\u5267\u300D\uFF1B\u53EA\u8865\u7A7A\u767D\u753B\u5E08\u548C\u7F16\u5267\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u540E\u53F0\u811A\u672C\u4EFB\u52A1\u8FD0\u884C\u72B6\u6001\u3001\u6700\u8FD1 30 \u6B21\u5386\u53F2\u4E0E\u5931\u8D25\u539F\u56E0\uFF1B\u4EFB\u52A1\u5386\u53F2\u548C\u65E5\u5FD7\u8131\u654F\u672C\u673A\u8DEF\u5F84/\u90AE\u7BB1\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u9875\u5934\u300C\u66F4\u591A\u300D\u6298\u53E0\u6B21\u8981\u64CD\u4F5C\uFF1B\u5404\u9875\u7A7A\u72B6\u6001\u6709\u53EF\u6267\u884C\u6309\u94AE\uFF1B\u952E\u76D8\u7126\u70B9\u548C reduced-motion \u652F\u6301\u3002" })
               ] }),
               /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "mt-3 font-bold", children: "\u6682\u672A\u652F\u6301 / \u5DF2\u77E5\u9650\u5236" }),
               /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("ul", { className: "mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]", children: [
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u51FA\u7248\u793E\u504F\u597D\u626B\u63CF\u5C1A\u672A\u5B9E\u73B0\uFF08\u504F\u597D\u4ECD\u662F\u89D2\u8272/\u753B\u5E08/\u7CFB\u5217\u4E09\u7EC4\uFF09\u3002" }),
-                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "LOCG \u4E00\u952E\u8865\u5168\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF1B\u9700\u8981\u624B\u52A8\u6DFB\u52A0\u65F6\u586B LOCG \u7F16\u53F7\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "LOCG \u8865\u753B\u5E08/\u7F16\u5267\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF1B\u9700\u8981\u624B\u52A8\u6DFB\u52A0\u65F6\u586B LOCG \u7F16\u53F7\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u641C\u7D22\u6BCF\u7EC4\u6700\u591A\u663E\u793A\u524D 4 \u6761\uFF0C\u6CA1\u6709\u300C\u67E5\u770B\u5168\u90E8 N \u6761\u300D\u5165\u53E3\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u63A8\u8350\u5899\u6570\u636E\u6A21\u578B\u6CA1\u6709\u5355\u6761\u6765\u6E90\u5B57\u6BB5\uFF0C\u4EC5\u663E\u793A\u8BA8\u8BBA\u5EA6\u67E5\u8BC1\u65E5\u671F\u3002" }),
                 /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u540E\u53F0\u4EFB\u52A1\u9501\u662F\u8FDB\u7A0B\u5185\u540C\u4E00\u4EFB\u52A1\u9632\u91CD\u5165\uFF0C\u4E0D\u662F\u8DE8\u8FDB\u7A0B\u6587\u4EF6\u9501/\u7EDF\u4E00\u961F\u5217\uFF1BAI \u8C03\u5EA6\u5386\u53F2\u4ECD\u5728 DSH \u81EA\u52A8\u5316\u4FA7\u3002" }),
@@ -8115,7 +8115,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.23.0"
+                    children: "v1.23.1"
                   }
                 )
               ] }),
@@ -10392,9 +10392,9 @@ var FavoriteCard = (0, import_react4.memo)(function FavoriteCard2({
               type: "button",
               onClick: () => void runLocgEnrich(),
               disabled: locgBusy,
-              "aria-label": `\u7528 LOCG \u4E00\u952E\u8865\u5168\u300A${item.title}\u300B\u7F3A\u5931\u7684\u753B\u5E08\u548C\u7F16\u5267`,
+              "aria-label": `\u7528 LOCG \u8865\u5168\u300A${item.title}\u300B\u7F3A\u5931\u7684\u753B\u5E08\u548C\u7F16\u5267`,
               className: "min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60",
-              children: locgBusy ? "LOCG \u67E5\u8BE2\u4E2D\u2026" : "LOCG \u4E00\u952E\u8865\u5168"
+              children: locgBusy ? "LOCG \u67E5\u8BE2\u4E2D\u2026" : "LOCG \u8865\u753B\u5E08/\u7F16\u5267"
             }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "text-[11px] text-[var(--dim)]", children: "\u53EA\u8865\u7A7A\u767D\u7684\u753B\u5E08 / \u7F16\u5267\uFF1B\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u6539\u4EF7\u683C" })
@@ -10670,7 +10670,7 @@ function ManualCollectionForm({
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u753B\u5E08\u9650\u5B9A\u53EF\u81EA\u5DF1\u5F55\u5165\uFF1B\u4E66\u540D + \u51FA\u7248\u793E + \u53D1\u552E\u65E5\u5FC5\u586B\uFF0C\u5176\u4F59\u53EF\u4E4B\u540E\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u8865\u3002\u4FDD\u5B58\u540E\u81EA\u52A8\u8FDB\u300C\u5DF2\u6536\u85CF\u300D\u5E76\u521B\u5EFA\u8D2D\u4E70\u53F0\u8D26\u3002\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u4F60\u586B\u5199\u7684\u5185\u5BB9\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u67E5\u8BE2\u5C01\u9762\u3001\u4EF7\u683C\u6216\u4F30\u503C\uFF1B\u586B\u4E86 LOCG \u7F16\u53F7\u7684\uFF0C\u4FDD\u5B58\u540E\u53EF\u5728\u6536\u85CF\u5361\u4E0A\u70B9\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\uFF0C\u53EA\u8865\u7A7A\u767D\u7684\u753B\u5E08 / \u7F16\u5267\uFF08\u4E0D\u8865\u5C01\u9762\uFF09\u3002\u67E5\u4E0D\u5230\u4F1A\u663E\u793A\u65E0\u6570\u636E\u3002" }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { className: "mt-1 text-xs leading-relaxed text-[var(--dim)]", children: "\u6F2B\u5C55 / \u5E97\u5BB6 / \u753B\u5E08\u9650\u5B9A\u53EF\u81EA\u5DF1\u5F55\u5165\uFF1B\u4E66\u540D + \u51FA\u7248\u793E + \u53D1\u552E\u65E5\u5FC5\u586B\uFF0C\u5176\u4F59\u53EF\u4E4B\u540E\u5728\u8D2D\u4E70\u8BB0\u5F55\u91CC\u8865\u3002\u4FDD\u5B58\u540E\u81EA\u52A8\u8FDB\u300C\u5DF2\u6536\u85CF\u300D\u5E76\u521B\u5EFA\u8D2D\u4E70\u53F0\u8D26\u3002\u624B\u52A8\u6DFB\u52A0\u53EA\u4FDD\u5B58\u4F60\u586B\u5199\u7684\u5185\u5BB9\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u67E5\u8BE2\u5C01\u9762\u3001\u4EF7\u683C\u6216\u4F30\u503C\uFF1B\u586B\u4E86 LOCG \u7F16\u53F7\u7684\uFF0C\u4FDD\u5B58\u540E\u53EF\u5728\u6536\u85CF\u5361\u4E0A\u70B9\u300CLOCG \u8865\u753B\u5E08/\u7F16\u5267\u300D\uFF0C\u53EA\u8865\u7A7A\u767D\u7684\u753B\u5E08 / \u7F16\u5267\uFF08\u4E0D\u8865\u5C01\u9762\uFF09\u3002\u67E5\u4E0D\u5230\u4F1A\u663E\u793A\u65E0\u6570\u636E\u3002" }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-3 grid gap-2 sm:grid-cols-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)] sm:col-span-2", children: [
             "\u4E66\u540D *",
@@ -10783,7 +10783,7 @@ function ManualCollectionForm({
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "LOCG \u7F16\u53F7\uFF08\u53EF\u4E0D\u586B\uFF09",
             /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "locg_id", maxLength: 80, placeholder: "LOCG \u8BE6\u60C5\u9875 /comic/ \u540E\u7684\u6570\u5B57", className: fieldClass }),
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block text-[11px] font-normal text-[var(--dim)]", children: "\u53EF\u586B\u7EAF\u6570\u5B57\u6216\u6574\u6761 /comic/ \u94FE\u63A5\uFF1B\u4FDD\u5B58\u540E\u5361\u7247\u4E0A\u624D\u6709\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u3002" })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "mt-1 block text-[11px] font-normal text-[var(--dim)]", children: "\u53EF\u586B\u7EAF\u6570\u5B57\u6216\u6574\u6761 /comic/ \u94FE\u63A5\uFF1B\u4FDD\u5B58\u540E\u5361\u7247\u4E0A\u624D\u6709\u300CLOCG \u8865\u753B\u5E08/\u7F16\u5267\u300D\u3002" })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u7248\u6B21\uFF08\u53EF\u4E0D\u586B\uFF09",

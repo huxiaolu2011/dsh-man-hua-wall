@@ -511,14 +511,14 @@ function CapabilitySheet({ onClose }: { onClose: () => void }) {
             <li>全局搜索强压弱、命中高亮、↑↓/Enter/Esc、本地搜索历史与偏好快捷词。</li>
             <li>新刊来源与核查日期、中城发现日；讨论度和升值标「AI 估」并带查于/评于日期。</li>
             <li>已收藏状态/出版社/渠道筛选、批量改状态/位置/渠道/出售状态、批量移出/导出、快速到货/在读/读完、复制当前顺序清单。</li>
-            <li>手动添加的书名联想候选包含经典池 60 本；手动添加只保存填写内容，有 LOCG 编号时可「LOCG 一键补全」空白画师/编剧。</li>
+            <li>手动添加的书名联想候选包含经典池 60 本；手动添加只保存填写内容，有 LOCG 编号时可点「LOCG 补画师/编剧」；只补空白画师和编剧。</li>
             <li>后台脚本任务运行状态、最近 30 次历史与失败原因；任务历史和日志脱敏本机路径/邮箱。</li>
             <li>页头「更多」折叠次要操作；各页空状态有可执行按钮；键盘焦点和 reduced-motion 支持。</li>
           </ul>
           <h3 className="mt-3 font-bold">暂未支持 / 已知限制</h3>
           <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]">
             <li>出版社偏好扫描尚未实现（偏好仍是角色/画师/系列三组）。</li>
-            <li>LOCG 一键补全不补封面、不会自动重试；需要手动添加时填 LOCG 编号。</li>
+            <li>LOCG 补画师/编剧不补封面、不会自动重试；需要手动添加时填 LOCG 编号。</li>
             <li>搜索每组最多显示前 4 条，没有「查看全部 N 条」入口。</li>
             <li>推荐墙数据模型没有单条来源字段，仅显示讨论度查证日期。</li>
             <li>后台任务锁是进程内同一任务防重入，不是跨进程文件锁/统一队列；AI 调度历史仍在 DSH 自动化侧。</li>
@@ -2499,7 +2499,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.23.0
+                v1.23.1
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -5163,10 +5163,10 @@ const FavoriteCard = memo(function FavoriteCard({
             type="button"
             onClick={() => void runLocgEnrich()}
             disabled={locgBusy}
-            aria-label={`用 LOCG 一键补全《${item.title}》缺失的画师和编剧`}
+            aria-label={`用 LOCG 补全《${item.title}》缺失的画师和编剧`}
             className="min-h-9 rounded-full border border-[var(--line)] bg-[var(--chip)] px-3 text-xs font-bold disabled:opacity-60"
           >
-            {locgBusy ? "LOCG 查询中…" : "LOCG 一键补全"}
+            {locgBusy ? "LOCG 查询中…" : "LOCG 补画师/编剧"}
           </button>
           <span className="text-[11px] text-[var(--dim)]">
             只补空白的画师 / 编剧；不补封面、不改价格
@@ -5496,7 +5496,7 @@ function ManualCollectionForm({
         </button>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
-        漫展 / 店家 / 画师限定可自己录入；书名 + 出版社 + 发售日必填，其余可之后在购买记录里补。保存后自动进「已收藏」并创建购买台账。手动添加只保存你填写的内容，不会自动查询封面、价格或估值；填了 LOCG 编号的，保存后可在收藏卡上点「LOCG 一键补全」，只补空白的画师 / 编剧（不补封面）。查不到会显示无数据。
+        漫展 / 店家 / 画师限定可自己录入；书名 + 出版社 + 发售日必填，其余可之后在购买记录里补。保存后自动进「已收藏」并创建购买台账。手动添加只保存你填写的内容，不会自动查询封面、价格或估值；填了 LOCG 编号的，保存后可在收藏卡上点「LOCG 补画师/编剧」，只补空白的画师 / 编剧（不补封面）。查不到会显示无数据。
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs font-bold text-[var(--dim)] sm:col-span-2">
@@ -5632,7 +5632,7 @@ function ManualCollectionForm({
           LOCG 编号（可不填）
           <input name="locg_id" maxLength={80} placeholder="LOCG 详情页 /comic/ 后的数字" className={fieldClass} />
           <span className="mt-1 block text-[11px] font-normal text-[var(--dim)]">
-            可填纯数字或整条 /comic/ 链接；保存后卡片上才有「LOCG 一键补全」。
+            可填纯数字或整条 /comic/ 链接；保存后卡片上才有「LOCG 补画师/编剧」。
           </span>
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
