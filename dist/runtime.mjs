@@ -29964,6 +29964,9 @@ function pickDailyReleased(items, options) {
 import fs4 from "node:fs";
 import path4 from "node:path";
 var DAY_MS = 24 * 3600 * 1e3;
+function sanitizeSchedulerMessage(value) {
+  return String(value ?? "").replace(/[A-Za-z]:\\[^\r\n"'`<>]+?(?=\s|[)）]|$)/g, "<\u8DEF\u5F84>").replace(/\/(?:Users|home|private\/var|var\/folders)\/[^\s"'`)]+/g, "<\u8DEF\u5F84>").replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "<\u90AE\u7BB1>");
+}
 var JOB_DEFAULTS = [
   { id: "cover_debt", label: "LOCG \u5C01\u9762\u6B20\u8D26", time: "08:55", enabled: true, timezone: "Asia/Shanghai" },
   {
@@ -30108,6 +30111,13 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
       job.enabled = job.enabled !== false;
     }
     state.history = Array.isArray(state.history) ? state.history.slice(-30) : [];
+    for (const job of Object.values(state.jobs)) {
+      if (job.lastMessage) job.lastMessage = sanitizeSchedulerMessage(job.lastMessage);
+    }
+    state.history = state.history.map((run) => ({
+      ...run,
+      message: sanitizeSchedulerMessage(run.message)
+    }));
   } else {
     const jobs = {};
     for (const def of JOB_DEFAULTS) jobs[def.id] = defaultJob(def.id, nowMs);
@@ -30188,12 +30198,12 @@ function startManhuaScheduler(rt, packageRoot, log = () => {
       } else {
         job.lastRunDate = shanghaiDate();
       }
-      job.lastMessage = String(result?.message ?? "").slice(0, 1200);
+      job.lastMessage = sanitizeSchedulerMessage(result?.message ?? "").slice(0, 1200);
       log(`[scheduler] ${job.label}: ${job.lastStatus} \u2014 ${job.lastMessage}`);
     } catch (error62) {
       if (id !== "midtown") job.lastRunDate = shanghaiDate();
       job.lastStatus = "error";
-      job.lastMessage = String(error62?.message ?? error62).slice(0, 1200);
+      job.lastMessage = sanitizeSchedulerMessage(error62?.message ?? error62).slice(0, 1200);
       log(`[scheduler] ${job.label} \u5931\u8D25\uFF1A${job.lastMessage}`);
     } finally {
       running.delete(id);
@@ -30521,6 +30531,7 @@ export {
   pickDailyReleased,
   planCoverFetch,
   safeBlobKey,
+  sanitizeSchedulerMessage,
   scheduledTimePassedToday,
   shanghaiDate,
   stampCoverChecked,

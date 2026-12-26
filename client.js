@@ -5849,6 +5849,83 @@ function TaskHistoryPanel() {
     ] })
   ] });
 }
+function CapabilitySheet({ onClose }) {
+  (0, import_react4.useEffect)(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "div",
+    {
+      className: "fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6",
+      onClick: onClose,
+      children: /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+        "div",
+        {
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-labelledby": "mhw-capability-title",
+          onClick: (event) => event.stopPropagation(),
+          className: "max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[var(--ink)] bg-[var(--surface)] p-4 sm:rounded-2xl",
+          children: [
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex items-center gap-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h2", { id: "mhw-capability-title", className: "font-display text-lg", children: "\u80FD\u529B\u8BF4\u660E\u4E0E\u5DF2\u77E5\u9650\u5236" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                "button",
+                {
+                  type: "button",
+                  onClick: onClose,
+                  className: "ml-auto min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold",
+                  children: "\u5173\u95ED"
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "mt-2 text-sm leading-relaxed", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "font-bold", children: "\u5DF2\u652F\u6301" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("ul", { className: "mt-1 list-disc space-y-1 pl-5 text-[13px]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u65B0\u7528\u6237 3 \u6B65\u5F15\u5BFC\uFF1BAI \u8C03\u5EA6\u6210\u672C\u660E\u793A\u3001\u5355\u6761\u5F00\u5173\u3001\u5168\u90E8\u5F00\u5173\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5168\u5C40\u641C\u7D22\u5F3A\u538B\u5F31\u3001\u547D\u4E2D\u9AD8\u4EAE\u3001\u2191\u2193/Enter/Esc\u3001\u672C\u5730\u641C\u7D22\u5386\u53F2\u4E0E\u504F\u597D\u5FEB\u6377\u8BCD\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u65B0\u520A\u6765\u6E90\u4E0E\u6838\u67E5\u65E5\u671F\u3001\u4E2D\u57CE\u53D1\u73B0\u65E5\uFF1B\u8BA8\u8BBA\u5EA6\u548C\u5347\u503C\u6807\u300CAI \u4F30\u300D\u5E76\u5E26\u67E5\u4E8E/\u8BC4\u4E8E\u65E5\u671F\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5DF2\u6536\u85CF\u72B6\u6001/\u51FA\u7248\u793E/\u6E20\u9053\u7B5B\u9009\u3001\u6279\u91CF\u6539\u72B6\u6001/\u4F4D\u7F6E/\u6E20\u9053/\u51FA\u552E\u72B6\u6001\u3001\u6279\u91CF\u79FB\u51FA/\u5BFC\u51FA\u3001\u5FEB\u901F\u5230\u8D27/\u5728\u8BFB/\u8BFB\u5B8C\u3001\u590D\u5236\u5F53\u524D\u987A\u5E8F\u6E05\u5355\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u624B\u52A8\u6DFB\u52A0\u660E\u786E\u53EA\u4FDD\u5B58\u586B\u5199\u5185\u5BB9\uFF1B\u6709 LOCG \u7F16\u53F7\u65F6\u53EF\u300CLOCG \u4E00\u952E\u8865\u5168\u300D\u7A7A\u767D\u753B\u5E08/\u7F16\u5267\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u540E\u53F0\u811A\u672C\u4EFB\u52A1\u8FD0\u884C\u72B6\u6001\u3001\u6700\u8FD1 30 \u6B21\u5386\u53F2\u4E0E\u5931\u8D25\u539F\u56E0\uFF1B\u4EFB\u52A1\u5386\u53F2\u548C\u65E5\u5FD7\u8131\u654F\u672C\u673A\u8DEF\u5F84/\u90AE\u7BB1\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u9875\u5934\u300C\u66F4\u591A\u300D\u6298\u53E0\u6B21\u8981\u64CD\u4F5C\uFF1B\u5404\u9875\u7A7A\u72B6\u6001\u6709\u53EF\u6267\u884C\u6309\u94AE\uFF1B\u952E\u76D8\u7126\u70B9\u548C reduced-motion \u652F\u6301\u3002" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "mt-3 font-bold", children: "\u6682\u672A\u652F\u6301 / \u5DF2\u77E5\u9650\u5236" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("ul", { className: "mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u51FA\u7248\u793E\u504F\u597D\u626B\u63CF\u3001\u7ECF\u5178\u6C60 60 \u672C\u5C1A\u672A\u5B9E\u73B0\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "LOCG \u4E00\u952E\u8865\u5168\u4E0D\u8865\u5C01\u9762\u3001\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF1B\u9700\u8981\u624B\u52A8\u6DFB\u52A0\u65F6\u586B LOCG \u7F16\u53F7\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u641C\u7D22\u6BCF\u7EC4\u6700\u591A\u663E\u793A\u524D 4 \u6761\uFF0C\u6CA1\u6709\u300C\u67E5\u770B\u5168\u90E8 N \u6761\u300D\u5165\u53E3\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u63A8\u8350\u5899\u6570\u636E\u6A21\u578B\u6CA1\u6709\u5355\u6761\u6765\u6E90\u5B57\u6BB5\uFF0C\u4EC5\u663E\u793A\u8BA8\u8BBA\u5EA6\u67E5\u8BC1\u65E5\u671F\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u540E\u53F0\u4EFB\u52A1\u9501\u662F\u8FDB\u7A0B\u5185\u540C\u4E00\u4EFB\u52A1\u9632\u91CD\u5165\uFF0C\u4E0D\u662F\u8DE8\u8FDB\u7A0B\u6587\u4EF6\u9501/\u7EDF\u4E00\u961F\u5217\uFF1BAI \u8C03\u5EA6\u5386\u53F2\u4ECD\u5728 DSH \u81EA\u52A8\u5316\u4FA7\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "AI \u8C03\u5EA6/\u540E\u53F0\u4EFB\u52A1\u53EA\u5728 DSH \u6253\u5F00\u65F6\u8FD0\u884C\uFF1BAI \u7528\u91CF\u4E3A\u6EE1\u5468\u7C97\u4F30\uFF0C\u4E0D\u662F\u5B9E\u6D4B\u8D26\u5355\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u81EA\u6108\u6E05\u672C\u5730\u7F13\u5B58\u65F6\u4F1A\u6E05\u6389\u641C\u7D22\u5386\u53F2\u3001\u6392\u5E8F\u7B49\u672C\u5730\u72B6\u6001\uFF08\u4FDD\u7559\u4E3B\u9898\uFF09\uFF1B\u6536\u85CF/\u6807\u8BB0/\u504F\u597D\u5728\u670D\u52A1\u5668\u3002" })
+              ] }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("h3", { className: "mt-3 font-bold", children: "\u6570\u636E\u4E0E\u9690\u79C1" }),
+              /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("ul", { className: "mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u6570\u636E\u5B58\u5728 DSH \u7684\u63D2\u4EF6\u6570\u636E\u76EE\u5F55\uFF08\u6570\u636E\u5E93 + \u5C01\u9762\uFF09\uFF0C\u4E0D\u968F\u516C\u5F00\u4ED3\u5E93\u4E0A\u4F20\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u5BFC\u51FA JSON \u5305\u542B\u4E2A\u4EBA\u6536\u85CF/\u504F\u597D\uFF0C\u8BF7\u81EA\u884C\u4FDD\u7BA1\uFF0C\u4E0D\u8981\u516C\u5F00\u53D1\u5E03\u3002" }),
+                /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("li", { children: "\u4EF7\u683C\u548C\u5E93\u5B58\u4EE5\u6765\u6E90\u9875/\u5546\u54C1\u9875\u4E3A\u51C6\uFF1B\u5206\u503C\u4E3A AI \u4F30\u7B97\uFF0C\u4E0D\u662F\u6295\u8D44\u5EFA\u8BAE\u3002" })
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+              "button",
+              {
+                type: "button",
+                onClick: onClose,
+                className: "mt-4 min-h-11 w-full rounded-lg border border-[var(--ink)] bg-[var(--accent)] px-4 text-sm font-bold text-[var(--on-accent)]",
+                children: "\u660E\u767D\u4E86"
+              }
+            )
+          ]
+        }
+      )
+    }
+  );
+}
 var ONBOARDING_KEY = "comic-wall-onboarding-dismissed-v1";
 function dismissOnboarding() {
   try {
@@ -6794,6 +6871,7 @@ function App() {
   const [refreshNotice, setRefreshNotice] = (0, import_react4.useState)("");
   const [headerMoreOpen, setHeaderMoreOpen] = (0, import_react4.useState)(false);
   const [aiPanelOpen, setAiPanelOpen] = (0, import_react4.useState)(false);
+  const [capabilityOpen, setCapabilityOpen] = (0, import_react4.useState)(false);
   const [guideOpen, setGuideOpen] = (0, import_react4.useState)(false);
   const [guideChecked, setGuideChecked] = (0, import_react4.useState)(false);
   const refreshTimer = (0, import_react4.useRef)(void 0);
@@ -7371,7 +7449,7 @@ function App() {
                   {
                     className: "text-[10px] leading-none text-[var(--dim)] tabular-nums",
                     title: "\u6F2B\u753B\u63A8\u8350\u5899\u63D2\u4EF6\u7248\u672C",
-                    children: "v1.20.0"
+                    children: "v1.21.0"
                   }
                 )
               ] }),
@@ -7512,6 +7590,15 @@ function App() {
                         "aria-label": "\u6253\u5F00\u6216\u6536\u8D77 AI \u8C03\u5EA6\u4E0E\u8D39\u7528",
                         className: "flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap",
                         children: "AI \u8C03\u5EA6\u4E0E\u8D39\u7528"
+                      }
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => setCapabilityOpen(true),
+                        className: "flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap",
+                        children: "\u80FD\u529B\u8BF4\u660E"
                       }
                     )
                   ]
@@ -8173,6 +8260,7 @@ function App() {
         }
       }
     ),
+    capabilityOpen && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CapabilitySheet, { onClose: () => setCapabilityOpen(false) }),
     keySeries !== null && /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(SeriesKeySheet, { series: keySeries, onClose: () => setKeySeries(null) })
   ] });
 }
@@ -9754,6 +9842,14 @@ function ManualCollectionForm({
     queryClient2.getQueryData(["releases"]),
     queryClient2.getQueryData(["recommendations"])
   );
+  const manualSeriesOptions = Array.from(
+    /* @__PURE__ */ new Set([
+      ...queryClient2.getQueryData(["recommendations"])?.preferences.series ?? [],
+      ...(queryClient2.getQueryData(["releases"])?.items ?? []).map(
+        (item) => (item.series_preference ?? "").trim()
+      )
+    ])
+  ).filter(Boolean).slice(0, 100);
   const pickTitleSuggestion = (suggestion) => {
     setTitleQuery(suggestion.value);
     if (!publisherQuery.trim() && suggestion.publisher) {
@@ -9977,7 +10073,8 @@ function ManualCollectionForm({
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u7CFB\u5217\uFF08\u53EF\u4E0D\u586B\uFF09",
-            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "series_preference", maxLength: 100, value: seriesQuery, onChange: (event) => setSeriesQuery(event.target.value), placeholder: "\u5982 Absolute Superman / \u7EDD\u5BF9\u8D85\u4EBA", className: fieldClass })
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("input", { name: "series_preference", list: "manual-series-suggestions", maxLength: 100, value: seriesQuery, onChange: (event) => setSeriesQuery(event.target.value), placeholder: "\u5982 Absolute Superman / \u7EDD\u5BF9\u8D85\u4EBA", className: fieldClass }),
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("datalist", { id: "manual-series-suggestions", children: manualSeriesOptions.map((name) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("option", { value: name }, name)) })
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("label", { className: "text-xs font-bold text-[var(--dim)]", children: [
             "\u53D1\u552E\u65E5 *",
@@ -10920,6 +11017,19 @@ var FavoritesView = (0, import_react4.memo)(function FavoritesView2({
             " ",
             /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: purchaseStageCounts[stage.key] })
           ] }, stage.key))
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--dim)]", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u6E20\u9053\u7EDF\u8BA1" }),
+          favoriteChannelCounts.size === 0 && noChannelCount === 0 ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: "\u672A\u767B\u8BB0" }) : Array.from(favoriteChannelCounts.entries()).sort((a, b) => b[1] - a[1]).map(([name, count]) => /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+            name,
+            " ",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: count })
+          ] }, name)),
+          noChannelCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { children: [
+            "\u672A\u586B",
+            " ",
+            /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "font-bold text-[var(--text)]", children: noChannelCount })
+          ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("p", { className: "mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--dim)]", children: [
           /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: "\u5DF2\u767B\u8BB0\u5B9E\u4ED8" }),

@@ -1,4 +1,4 @@
-﻿// DSH runtime for the 漫画推荐墙 business logic.
+// DSH runtime for the 漫画推荐墙 business logic.
 //
 // The original 原版 space used ctx.db (Drizzle) + ctx.blobs + ctx.agent.
 // This adapter keeps actions.ts / schema.ts untouched and swaps the driver:
@@ -356,4 +356,5 @@ export {
   dateInTimeZone,
   scheduledTimePassedToday,
   shanghaiDate,
+  sanitizeSchedulerMessage,
 } from "./scheduler";

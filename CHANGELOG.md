@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0 — 2026-12-26（本地更新，未发布）
+
+- 日志脱敏：scheduler 新增 sanitizeSchedulerMessage，任务结果/失败消息与 history 中 Windows/Unix 用户路径换 `<路径>`、邮箱换 `<邮箱>`；载入旧 scheduler.json 也清洗 lastMessage 与 history；runtime 导出该函数并已做直接测试。
+- 剩余规范可落地项：购买台账新增「渠道统计」（非零渠道计数 + 未填计数，不换汇）；手动添加的系列输入框接 datalist（偏好系列 + 日历 series_preference 去重，最多 100）。
+- 新增「更多 → 能力说明」弹层：列已支持、暂未支持/已知限制（出版社偏好扫描、经典池 60 本、搜索每组前 4、推荐墙无单条来源、进程内任务锁、AI 调度历史在 DSH 侧、缓存自愈清理本地状态等）与数据/隐私说明；支持 Esc/点遮罩/按钮关闭。
+
 ## 1.20.0 — 2026-12-26（本地更新，未发布）
 
 - scheduler state 新增可选 history（最近 30 次）；每次 runJob finally 记录 id/标签/开始结束/成功失败/消息；runJob 原有 running Set 防重入保留；status 中已有 running。

@@ -471,6 +471,78 @@ function TaskHistoryPanel() {
   );
 }
 
+function CapabilitySheet({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mhw-capability-title"
+        onClick={(event) => event.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-[var(--ink)] bg-[var(--surface)] p-4 sm:rounded-2xl"
+      >
+        <div className="flex items-center gap-2">
+          <h2 id="mhw-capability-title" className="font-display text-lg">
+            能力说明与已知限制
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-auto min-h-11 rounded-full border border-[var(--line)] px-3 text-xs font-bold"
+          >
+            关闭
+          </button>
+        </div>
+        <div className="mt-2 text-sm leading-relaxed">
+          <h3 className="font-bold">已支持</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px]">
+            <li>新用户 3 步引导；AI 调度成本明示、单条开关、全部开关。</li>
+            <li>全局搜索强压弱、命中高亮、↑↓/Enter/Esc、本地搜索历史与偏好快捷词。</li>
+            <li>新刊来源与核查日期、中城发现日；讨论度和升值标「AI 估」并带查于/评于日期。</li>
+            <li>已收藏状态/出版社/渠道筛选、批量改状态/位置/渠道/出售状态、批量移出/导出、快速到货/在读/读完、复制当前顺序清单。</li>
+            <li>手动添加明确只保存填写内容；有 LOCG 编号时可「LOCG 一键补全」空白画师/编剧。</li>
+            <li>后台脚本任务运行状态、最近 30 次历史与失败原因；任务历史和日志脱敏本机路径/邮箱。</li>
+            <li>页头「更多」折叠次要操作；各页空状态有可执行按钮；键盘焦点和 reduced-motion 支持。</li>
+          </ul>
+          <h3 className="mt-3 font-bold">暂未支持 / 已知限制</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]">
+            <li>出版社偏好扫描、经典池 60 本尚未实现。</li>
+            <li>LOCG 一键补全不补封面、不会自动重试；需要手动添加时填 LOCG 编号。</li>
+            <li>搜索每组最多显示前 4 条，没有「查看全部 N 条」入口。</li>
+            <li>推荐墙数据模型没有单条来源字段，仅显示讨论度查证日期。</li>
+            <li>后台任务锁是进程内同一任务防重入，不是跨进程文件锁/统一队列；AI 调度历史仍在 DSH 自动化侧。</li>
+            <li>AI 调度/后台任务只在 DSH 打开时运行；AI 用量为满周粗估，不是实测账单。</li>
+            <li>自愈清本地缓存时会清掉搜索历史、排序等本地状态（保留主题）；收藏/标记/偏好在服务器。</li>
+          </ul>
+          <h3 className="mt-3 font-bold">数据与隐私</h3>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-[13px] text-[var(--dim)]">
+            <li>数据存在 DSH 的插件数据目录（数据库 + 封面），不随公开仓库上传。</li>
+            <li>导出 JSON 包含个人收藏/偏好，请自行保管，不要公开发布。</li>
+            <li>价格和库存以来源页/商品页为准；分值为 AI 估算，不是投资建议。</li>
+          </ul>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-4 min-h-11 w-full rounded-lg border border-[var(--ink)] bg-[var(--accent)] px-4 text-sm font-bold text-[var(--on-accent)]"
+        >
+          明白了
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const ONBOARDING_KEY = "comic-wall-onboarding-dismissed-v1";
 
 function dismissOnboarding() {
@@ -1733,6 +1805,7 @@ export function App() {
   const [refreshNotice, setRefreshNotice] = useState("");
   const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [capabilityOpen, setCapabilityOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideChecked, setGuideChecked] = useState(false);
   const refreshTimer = useRef<number | undefined>(undefined);
@@ -2425,7 +2498,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.20.0
+                v1.21.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2544,6 +2617,13 @@ export function App() {
               className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap"
             >
               AI 调度与费用
+            </button>
+            <button
+              type="button"
+              onClick={() => setCapabilityOpen(true)}
+              className="flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-transparent px-2.5 text-xs font-bold whitespace-nowrap"
+            >
+              能力说明
             </button>
             </div>
           </div>
@@ -3232,6 +3312,10 @@ export function App() {
             openTab("favorites");
           }}
         />
+      )}
+
+      {capabilityOpen && (
+        <CapabilitySheet onClose={() => setCapabilityOpen(false)} />
       )}
 
       {keySeries !== null && (
@@ -5232,6 +5316,17 @@ function ManualCollectionForm({
     queryClient.getQueryData<ReleasesData>(["releases"]),
     queryClient.getQueryData<Wall>(["recommendations"]),
   );
+  const manualSeriesOptions = Array.from(
+    new Set([
+      ...(queryClient.getQueryData<Wall>(["recommendations"])?.preferences
+        .series ?? []),
+      ...(queryClient.getQueryData<ReleasesData>(["releases"])?.items ?? []).map(
+        (item) => (item.series_preference ?? "").trim(),
+      ),
+    ]),
+  )
+    .filter(Boolean)
+    .slice(0, 100);
   const pickTitleSuggestion = (suggestion: TitleSuggestion) => {
     setTitleQuery(suggestion.value);
     if (!publisherQuery.trim() && suggestion.publisher) {
@@ -5483,7 +5578,12 @@ function ManualCollectionForm({
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
           系列（可不填）
-          <input name="series_preference" maxLength={100} value={seriesQuery} onChange={(event) => setSeriesQuery(event.target.value)} placeholder="如 Absolute Superman / 绝对超人" className={fieldClass} />
+          <input name="series_preference" list="manual-series-suggestions" maxLength={100} value={seriesQuery} onChange={(event) => setSeriesQuery(event.target.value)} placeholder="如 Absolute Superman / 绝对超人" className={fieldClass} />
+          <datalist id="manual-series-suggestions">
+            {manualSeriesOptions.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </label>
         <label className="text-xs font-bold text-[var(--dim)]">
           发售日 *
@@ -6505,6 +6605,27 @@ const FavoritesView = memo(function FavoritesView({
                   </span>
                 </span>
               ))}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--dim)]">
+              <span>渠道统计</span>
+              {favoriteChannelCounts.size === 0 && noChannelCount === 0 ? (
+                <span className="font-bold text-[var(--text)]">未登记</span>
+              ) : (
+                Array.from(favoriteChannelCounts.entries())
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([name, count]) => (
+                    <span key={name}>
+                      {name}{" "}
+                      <span className="font-bold text-[var(--text)]">{count}</span>
+                    </span>
+                  ))
+              )}
+              {noChannelCount > 0 && (
+                <span>
+                  未填{" "}
+                  <span className="font-bold text-[var(--text)]">{noChannelCount}</span>
+                </span>
+              )}
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 text-[var(--dim)]">
               <span>已登记实付</span>

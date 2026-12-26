@@ -56,6 +56,14 @@ export interface ScheduledJobRun {
 
 const DAY_MS = 24 * 3600 * 1000;
 
+/** 日志/历史里只保留可理解的结果，不保留本机绝对路径与邮箱。 */
+export function sanitizeSchedulerMessage(value: unknown): string {
+  return String(value ?? "")
+    .replace(/[A-Za-z]:\\[^\r\n"'`<>]+?(?=\s|[)）]|$)/g, "<路径>")
+    .replace(/\/(?:Users|home|private\/var|var\/folders)\/[^\s"'`)]+/g, "<路径>")
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "<邮箱>");
+}
+
 type JobDefault = Pick<ScheduledJobState, "id" | "label" | "time" | "enabled" | "timezone" | "extraTimes">;
 
 const JOB_DEFAULTS: JobDefault[] = [
@@ -239,6 +247,13 @@ export function startManhuaScheduler(
     state.history = Array.isArray(state.history)
       ? state.history.slice(-30)
       : [];
+    for (const job of Object.values(state.jobs)) {
+      if (job.lastMessage) job.lastMessage = sanitizeSchedulerMessage(job.lastMessage);
+    }
+    state.history = state.history.map((run) => ({
+      ...run,
+      message: sanitizeSchedulerMessage(run.message),
+    }));
   } else {
     const jobs = {} as Record<ScheduledJobId, ScheduledJobState>;
     for (const def of JOB_DEFAULTS) jobs[def.id] = defaultJob(def.id, nowMs);
@@ -330,12 +345,12 @@ export function startManhuaScheduler(
       } else {
         job.lastRunDate = shanghaiDate();
       }
-      job.lastMessage = String(result?.message ?? "").slice(0, 1200);
+      job.lastMessage = sanitizeSchedulerMessage(result?.message ?? "").slice(0, 1200);
       log(`[scheduler] ${job.label}: ${job.lastStatus} — ${job.lastMessage}`);
     } catch (error: any) {
       if (id !== "midtown") job.lastRunDate = shanghaiDate();
       job.lastStatus = "error";
-      job.lastMessage = String(error?.message ?? error).slice(0, 1200);
+      job.lastMessage = sanitizeSchedulerMessage(error?.message ?? error).slice(0, 1200);
       log(`[scheduler] ${job.label} 失败：${job.lastMessage}`);
     } finally {
       running.delete(id);
