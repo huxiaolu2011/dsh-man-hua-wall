@@ -16,7 +16,7 @@ import {
   inCalendarWindow as inCalendarWindowOn,
   isPreorderClosed as isPreorderClosedOn,
 } from "./release-window";
-import { groupByFavoriteSeries } from "./favorite-series";
+import { favoriteSeriesOf, groupByFavoriteSeries } from "./favorite-series";
 import {
   PreferenceSheet,
   PREF_META,
@@ -182,7 +182,8 @@ function CopyPreorderListButton({ items }: { items: ShareListData["items"] }) {
 // instantly on the next open while a fresh copy loads in the
 // background. Cached deals/hot/releases are expiry-filtered on read so
 // stale entries never flash back.
-const CACHE_PREFIX = "comic-wall-v2:";
+// v5: 2026-12-26 本地缓存整包升版，旧标签页/旧结构一次性作废。
+const CACHE_PREFIX = "comic-wall-v5:";
 
 function readCache<T>(key: string, sanitize: (raw: unknown) => T | null): T | undefined {
   try {
@@ -1912,7 +1913,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.12.1
+                v1.13.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -3893,11 +3894,55 @@ const ReleaseCalendar = memo(function ReleaseCalendar({
 // 「已收藏」= 已确定购入的刊（只认 purchased 标记，不看想预定
 // want_preorder）。移出收藏只清 purchased，不影响想预定星标。
 const FAVORITE_SORTS = [
-  { key: "deadline", label: "按截止" },
-  { key: "buzz", label: "按讨论度" },
-  { key: "appreciation", label: "按升值空间" },
+  { key: "series", label: "系列" },
+  { key: "alpha", label: "字母 A–Z" },
+  { key: "location", label: "位置" },
+  { key: "appreciation", label: "升值" },
+  { key: "buzz", label: "讨论度" },
+  { key: "price", label: "入手价" },
+  { key: "date", label: "收藏日期" },
 ] as const;
 type FavoriteSort = (typeof FAVORITE_SORTS)[number]["key"];
+const FAVORITE_SORT_STORAGE_KEY = "comic-wall-collection-sort";
+const FAVORITE_PUBLISHER_ZONE_ORDER = [
+  "DC", "Marvel", "Image", "Dark Horse", "IDW", "BOOM!", "Dynamite", "Titan",
+] as const;
+const FAVORITE_NAME_COLLATOR = new Intl.Collator("zh-CN-u-co-pinyin", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function readStoredFavoriteSort(): FavoriteSort {
+  try {
+    const value = window.localStorage.getItem(FAVORITE_SORT_STORAGE_KEY);
+    if (FAVORITE_SORTS.some((sort) => sort.key === value)) {
+      return value as FavoriteSort;
+    }
+  } catch {
+    // Storage denied: use the default sort.
+  }
+  return "series";
+}
+
+function favoriteSortableName(name: string): string {
+  return name.replace(/^\s*(?:the|a|an)\s+/i, "").trim();
+}
+
+function favoritePublisherZone(item: Release): string {
+  const raw = (item.publisher_label ?? item.publisher ?? "").trim();
+  const lower = raw.toLowerCase();
+  if (!raw) return "其他";
+  if (lower === "dc" || lower === "dc comics") return "DC";
+  if (lower === "marvel" || lower === "marvel comics" || raw === "漫威") return "Marvel";
+  if (lower.startsWith("image")) return "Image";
+  if (lower.startsWith("dark horse")) return "Dark Horse";
+  if (lower.startsWith("idw")) return "IDW";
+  if (lower.startsWith("boom")) return "BOOM!";
+  if (lower.startsWith("dynamite")) return "Dynamite";
+  if (lower.startsWith("titan")) return "Titan";
+  if (lower === "other") return "其他";
+  return raw;
+}
 
 const PURCHASE_STAGES = [
   { key: "ordered", label: "待到货" },
@@ -5060,7 +5105,14 @@ const FavoritesView = memo(function FavoritesView({
   favoriteArtists: Set<string>;
 }) {
   const queryClient = useQueryClient();
-  const [sort, setSort] = useState<FavoriteSort>("deadline");
+  const [sort, setSort] = useState<FavoriteSort>(readStoredFavoriteSort);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FAVORITE_SORT_STORAGE_KEY, sort);
+    } catch {
+      // Storage denied: sorting still works for this visit.
+    }
+  }, [sort]);
   const [expandedSeries, setExpandedSeries] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -5174,36 +5226,116 @@ const FavoritesView = memo(function FavoritesView({
   });
   const items = data?.items ?? [];
   const favorites = items.filter((item) => purchasedCount(item) > 0);
+  const issueNumberOf = (item: Release) => {
+    const match = /#\s*(\d+)/.exec(item.title);
+    return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+  };
+  const titleCompare = (a: Release, b: Release) =>
+    FAVORITE_NAME_COLLATOR.compare(
+      favoriteSortableName(a.title),
+      favoriteSortableName(b.title),
+    ) || a.id - b.id;
   const sortedFavorites = [...favorites].sort((a, b) => {
-    if (sort === "deadline") {
-      const aClosed = isPreorderClosed(a);
-      const bClosed = isPreorderClosed(b);
-      if (aClosed !== bClosed) return aClosed ? 1 : -1;
-      if (!aClosed) {
-        return (
-          (focDeadline(a.foc_date) ?? "9999-12-31").localeCompare(
-            focDeadline(b.foc_date) ?? "9999-12-31",
-          ) ||
-          a.release_date.localeCompare(b.release_date) ||
-          a.id - b.id
-        );
-      }
-      return a.release_date.localeCompare(b.release_date) || a.id - b.id;
+    if (sort === "series" || sort === "alpha") {
+      const aName = favoriteSeriesOf(a).name;
+      const bName = favoriteSeriesOf(b).name;
+      return (
+        FAVORITE_NAME_COLLATOR.compare(
+          favoriteSortableName(aName),
+          favoriteSortableName(bName),
+        ) ||
+        issueNumberOf(a) - issueNumberOf(b) ||
+        titleCompare(a, b)
+      );
     }
-    const aScore =
-      (sort === "buzz" ? a.buzz_score : a.appreciation_score) ?? -1;
-    const bScore =
-      (sort === "buzz" ? b.buzz_score : b.appreciation_score) ?? -1;
-    return (
-      bScore - aScore ||
-      a.release_date.localeCompare(b.release_date) ||
-      a.id - b.id
-    );
+    if (sort === "location") {
+      const aLocation = (a.purchase_record?.storage_location ?? "").trim();
+      const bLocation = (b.purchase_record?.storage_location ?? "").trim();
+      if (!aLocation && bLocation) return 1;
+      if (aLocation && !bLocation) return -1;
+      return (
+        FAVORITE_NAME_COLLATOR.compare(aLocation, bLocation) ||
+        titleCompare(a, b)
+      );
+    }
+    if (sort === "price") {
+      const aPrice = a.purchase_record?.price ?? null;
+      const bPrice = b.purchase_record?.price ?? null;
+      if (aPrice === null && bPrice !== null) return 1;
+      if (aPrice !== null && bPrice === null) return -1;
+      return (bPrice ?? 0) - (aPrice ?? 0) || titleCompare(a, b);
+    }
+    if (sort === "date") {
+      const aDate = a.purchase_record?.purchased_at ?? "";
+      const bDate = b.purchase_record?.purchased_at ?? "";
+      if (!aDate && bDate) return 1;
+      if (aDate && !bDate) return -1;
+      return bDate.localeCompare(aDate) || titleCompare(a, b);
+    }
+    const aScore = (sort === "buzz" ? a.buzz_score : a.appreciation_score) ?? -1;
+    const bScore = (sort === "buzz" ? b.buzz_score : b.appreciation_score) ?? -1;
+    return bScore - aScore || titleCompare(a, b);
   });
   // 收藏整组按系列摆放：先按当前排序排好，再按书名系列归并，这样
   // 同一系列（如 示例系列 两本、示例英雄 #11/#12）始终相邻，组内保持
   // 当前排序；组间顺序跟着该组最靠前的那本走。
   const favoriteSeriesGroups = groupByFavoriteSeries(sortedFavorites);
+  const zoneRank = (name: string) => {
+    if (name === "其他") return 10_000;
+    const known = FAVORITE_PUBLISHER_ZONE_ORDER.indexOf(
+      name as (typeof FAVORITE_PUBLISHER_ZONE_ORDER)[number],
+    );
+    return known >= 0 ? known : 100;
+  };
+  const favoritePublisherZones =
+    sort === "series" || sort === "alpha"
+      ? (() => {
+          const byZone = new Map<string, Release[]>();
+          for (const item of sortedFavorites) {
+            const zone = favoritePublisherZone(item);
+            const list = byZone.get(zone);
+            if (list) list.push(item);
+            else byZone.set(zone, [item]);
+          }
+          return [...byZone.entries()]
+            .map(([name, zoneItems]) => ({
+              name,
+              items: zoneItems,
+              seriesCount: new Set(
+                zoneItems.map((item) => favoriteSeriesOf(item).key),
+              ).size,
+              groups: groupByFavoriteSeries(zoneItems).map((group) => ({
+                ...group,
+                key: `${name}\u0000${group.key}`,
+              })),
+            }))
+            .sort(
+              (a, b) =>
+                zoneRank(a.name) - zoneRank(b.name) ||
+                FAVORITE_NAME_COLLATOR.compare(a.name, b.name),
+            );
+        })()
+      : [];
+  const favoriteLocationGroups =
+    sort === "location"
+      ? (() => {
+          const byLocation = new Map<string, Release[]>();
+          for (const item of sortedFavorites) {
+            const location =
+              (item.purchase_record?.storage_location ?? "").trim() || "未填位置";
+            const list = byLocation.get(location);
+            if (list) list.push(item);
+            else byLocation.set(location, [item]);
+          }
+          return [...byLocation.entries()]
+            .map(([name, locationItems]) => ({ name, items: locationItems }))
+            .sort((a, b) => {
+              if (a.name === "未填位置" && b.name !== "未填位置") return 1;
+              if (a.name !== "未填位置" && b.name === "未填位置") return -1;
+              return FAVORITE_NAME_COLLATOR.compare(a.name, b.name);
+            });
+        })()
+      : [];
   const toggleSeries = (key: string) => {
     setExpandedSeries((previous) => {
       const next = new Set(previous);
@@ -5399,22 +5531,28 @@ const FavoritesView = memo(function FavoritesView({
           <div className="mt-3">
             <SectionHeading
               title={
-                sort === "deadline"
+                sort === "series" || sort === "alpha"
                   ? "已确定购入的刊"
-                  : sort === "buzz"
-                    ? "按讨论度"
-                    : "按升值空间"
+                  : `按${FAVORITE_SORTS.find((entry) => entry.key === sort)?.label ?? ""}`
               }
               aside={
-                sort === "deadline"
-                  ? `共 ${favorites.length} 本`
-                  : sort === "buzz"
-                    ? "近 14 天 · 高到低"
-                    : "估算分 · 高到低"
+                sort === "series" || sort === "alpha"
+                  ? `共 ${favorites.length} 本 · 按出版社分区`
+                  : sort === "location"
+                    ? "按存放位置分组"
+                    : "全局排序"
               }
             />
             <div className="flex flex-col gap-4">
-              {favoriteSeriesGroups.map((group) => {
+              {sort === "series" || sort === "alpha" ? (
+                favoritePublisherZones.map((zone) => (
+                  <section key={zone.name} aria-label={`出版社：${zone.name}`}>
+                    <SectionHeading
+                      title={zone.name}
+                      aside={`${zone.items.length} 本 · ${zone.seriesCount} 个系列`}
+                    />
+                    <div className="flex flex-col gap-4">
+                      {zone.groups.map((group) => {
                 const collapsible = group.items.length > 1;
                 const collapsed = collapsible && !expandedSeries.has(group.key);
                 const issueNumbers = new Set<number>();
@@ -5428,6 +5566,27 @@ const FavoritesView = memo(function FavoritesView({
                   maxIssue > 1
                     ? Math.min(100, Math.round((issueNumbers.size / maxIssue) * 100))
                     : 0;
+                const maxAppreciation = Math.max(
+                  -1,
+                  ...group.items.map((item) => item.appreciation_score ?? -1),
+                );
+                const maxBuzz = Math.max(
+                  -1,
+                  ...group.items.map((item) => item.buzz_score ?? -1),
+                );
+                const locations = [
+                  ...new Set(
+                    group.items
+                      .map((item) => (item.purchase_record?.storage_location ?? "").trim())
+                      .filter(Boolean),
+                  ),
+                ];
+                const locationSummary =
+                  locations.length === 0
+                    ? null
+                    : locations.length === 1
+                      ? locations[0]
+                      : `${locations.length} 个位置`;
                 const heading = (
                   <>
                     <span className="font-display text-base">{group.name}</span>
@@ -5451,6 +5610,26 @@ const FavoritesView = memo(function FavoritesView({
                     {collapsible && (
                       <span className="rounded-md border border-[var(--line)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--dim)]">
                         同系列
+                      </span>
+                    )}
+                    {maxAppreciation >= 0 && (
+                      <span className="text-[11px] font-bold text-[var(--dim)] tabular-nums">
+                        升值 {maxAppreciation}
+                      </span>
+                    )}
+                    {maxBuzz >= 0 && (
+                      <span className="text-[11px] font-bold text-[var(--dim)] tabular-nums">
+                        讨论 {maxBuzz}
+                      </span>
+                    )}
+                    {locationSummary && (
+                      <span className="text-[11px] text-[var(--dim)]">
+                        位置 {locationSummary}
+                      </span>
+                    )}
+                    {collapsible && (
+                      <span className="text-[11px] font-bold text-[var(--text)] underline underline-offset-2">
+                        {collapsed ? "展开全部" : "收起"}
                       </span>
                     )}
                     <span
@@ -5518,7 +5697,52 @@ const FavoritesView = memo(function FavoritesView({
                     </div>
                   </section>
                 );
-              })}
+                      })}
+                    </div>
+                  </section>
+                ))
+              ) : sort === "location" ? (
+                favoriteLocationGroups.map((location) => (
+                  <section
+                    key={location.name}
+                    aria-label={`存放位置：${location.name}`}
+                  >
+                    <SectionHeading
+                      title={location.name}
+                      aside={`${location.items.length} 本`}
+                    />
+                    <div className="flex flex-col gap-3">
+                      {location.items.map((item) => (
+                        <FavoriteCard
+                          key={item.id}
+                          item={item}
+                          removing={
+                            clearFavorite.isPending &&
+                            clearFavorite.variables?.id === item.id
+                          }
+                          onOpen={setSelectedId}
+                          onRemove={() => clearFavorite.mutate(item)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {sortedFavorites.map((item) => (
+                    <FavoriteCard
+                      key={item.id}
+                      item={item}
+                      removing={
+                        clearFavorite.isPending &&
+                        clearFavorite.variables?.id === item.id
+                      }
+                      onOpen={setSelectedId}
+                      onRemove={() => clearFavorite.mutate(item)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </>

@@ -1,10 +1,10 @@
-﻿// DSH Client entry for 漫画推荐墙.
+// DSH Client entry for 漫画推荐墙.
 //
 // This file is bundled by esbuild into client.js using the DSH module-loader
 // wrapper. It renders the original 原版/portable App as a first-class DSH
 // page inside the `main` slot and exposes it from the left panel through
 // `sidebar.panellist` — no iframe, no separate window, no extra server.
-import { useEffect, useRef } from "react";
+import { Component, type ReactNode, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import scopedCss from "../../build/theme.scoped.css";
@@ -58,6 +58,84 @@ body[data-ds-dark-theme] .mhw-scope { color-scheme: dark; }
 .mhw-scope ::selection { background: var(--ink); color: var(--on-accent); }
 `;
 
+const THEME_STORAGE_KEY = "manhua-wall-theme-v1";
+const SELF_HEAL_STAMP = "manhua-wall-self-heal-at";
+
+function clearAppLocalState() {
+  try {
+    const doomed: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key && key !== THEME_STORAGE_KEY) doomed.push(key);
+    }
+    for (const key of doomed) window.localStorage.removeItem(key);
+  } catch {
+    /* storage denied — the reload path still runs */
+  }
+}
+
+function reopenFresh() {
+  const url = new URL(window.location.href);
+  url.searchParams.set("mhw-fresh", String(Date.now()));
+  window.location.replace(url.toString());
+}
+
+class WallErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    try {
+      const now = Date.now();
+      const last = Number(window.sessionStorage.getItem(SELF_HEAL_STAMP) ?? "0");
+      if (now - last > 15_000) {
+        window.sessionStorage.setItem(SELF_HEAL_STAMP, String(now));
+        clearAppLocalState();
+        reopenFresh();
+      }
+    } catch {
+      /* show the fallback panel below */
+    }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        className="mhw-scope"
+        style={{ padding: "2rem 1.25rem", textAlign: "center" }}
+      >
+        <p style={{ fontWeight: 700 }}>漫画墙刚遇到错误，本地缓存已清理。</p>
+        <p style={{ marginTop: "0.5rem", fontSize: "0.8rem", opacity: 0.75 }}>
+          收藏、标记和偏好在服务器上，不受影响。
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          style={{
+            marginTop: "1rem",
+            minHeight: "44px",
+            padding: "0 1rem",
+            borderRadius: "999px",
+            border: "1px solid currentColor",
+            background: "transparent",
+            color: "inherit",
+            fontWeight: 700,
+          }}
+        >
+          重新打开漫画墙
+        </button>
+      </div>
+    );
+  }
+}
+
 function ManHuaWall() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -94,9 +172,11 @@ function ManHuaWall() {
   return (
     <div ref={rootRef} className="mhw-scope hatch-space-root" data-mhw-root="">
       <style>{scopedCss + HOST_CSS}</style>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
+      <WallErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
+      </WallErrorBoundary>
     </div>
   );
 }
