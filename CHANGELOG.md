@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.23.0 — 2026-12-26（本地更新，未发布）
+
+- 整体换装经典报刊印刷 × 现代美漫分镜：`theme.ts` LIGHT/DARK 与 theme.css 两套色板同步改为旧纸米黄、墨黑描边、美漫红（白天）/报刊黄（黑夜）强调、暖色 chip。
+- 新增 `comic-app` 页面网点底、3px 墨线+硬阴影报头、红/黄印刷 tab、粗线 SectionHeading 黄黑条、caption 式本周处理、粗边硬阴影卡片、方角搜索框、主按钮硬阴影/按压位移、选中红黄反白、圆角收敛到 3–5px、移动端减阴影；保留 44px 点击区、focus-visible、forced-colors 与 reduced-motion。
+- 本地开发测试台按用户要求完全移除（恢复被改文件、删除 dev-console.tsx/exclude），未进入仓库。
+
 ## 1.22.1 — 2026-12-26（本地更新，未发布）
 
 - 修复「更多」折叠与 AI 面板状态不同步：点「收起更多」现在同时 `setAiPanelOpen(false)`；AI 面板渲染条件增加 `headerMoreOpen &&`，折叠后不会再留在页面上。

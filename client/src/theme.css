@@ -27,19 +27,19 @@
   /* 墨线画廊 (light): paper wall, covers carry the ink and shadow.
      --line = quiet 1px list borders; --ink = cover/button outlines;
      --shadow = the one hard shadow, covers only. */
-  --bg: #eef0f4;
-  --surface: #ffffff;
-  --text: #171922;
-  --dim: #5d6373;
-  --line: #d8dce6;
-  --ink: #171922;
-  --shadow: #171922;
-  --border: #d8dce6;
-  --control-border: #8a90a3;
-  --overlay: rgba(23, 25, 34, 0.45);
-  --accent: #171922;
-  --on-accent: #ffffff;
-  --radius: 12px;
+  --bg: #f3e7cf;
+  --surface: #fff8e8;
+  --text: #19140c;
+  --dim: #635543;
+  --line: #c2ad86;
+  --ink: #19140c;
+  --shadow: #19140c;
+  --border: #c2ad86;
+  --control-border: #847252;
+  --overlay: rgba(25, 20, 12, 0.56);
+  --accent: #c62020;
+  --on-accent: #fffaf0;
+  --radius: 4px;
   --dc: #1f6fd6;
   --marvel: #d7263d;
   /* Badge fills stay the deep publisher colors in both modes so white
@@ -50,10 +50,10 @@
   /* 想看 active fill: publisher-tinted wash + deep text (>=4.5:1 on the
      wash in both modes), so a marked card reads at a glance without a
      solid black block. */
-  --dc-soft: #e2edfb;
-  --dc-soft-text: #185aa9;
-  --marvel-soft: #fbe7ea;
-  --marvel-soft-text: #b81f33;
+  --dc-soft: #dce8fa;
+  --dc-soft-text: #1a4f88;
+  --marvel-soft: #f6d9d7;
+  --marvel-soft-text: #9d1f23;
   /* Preference types, one color each everywhere (panel, chips, hit
      badges): 角色 = teal + person icon, 画师 = violet + pencil icon.
      Badge fills stay deep in both modes so white text keeps >=4.5:1
@@ -73,25 +73,25 @@
      + deep text pair marks a starred variant/card without shouting. */
   --preorder: #b45309;
   --preorder-badge: #b45309;
-  --preorder-soft: #fef3c7;
-  --preorder-soft-text: #92400e;
+  --preorder-soft: #f6e4a6;
+  --preorder-soft-text: #6f3a05;
   /* 升值潜力： green, same badge/soft pattern. Only 高/很高 wear the
      color; 中/低 stay neutral so the eye lands on real potential. */
   --appreciation: #166534;
   --appreciation-badge: #166534;
-  --appreciation-soft: #dcfce7;
-  --appreciation-soft-text: #166534;
+  --appreciation-soft: #dceaca;
+  --appreciation-soft-text: #21572f;
   /* FOC countdown tiers: <=1 day red, 2-3 days orange, 4-7 days
      orange wash. Badge fills stay deep in both modes so white text
      keeps >=4.5:1; soft pairs tint the date block / 4-7 day label. */
   --foc-critical-badge: #b91c1c;
-  --foc-critical-soft: #fee2e2;
-  --foc-critical-soft-text: #991b1b;
+  --foc-critical-soft: #f4d6d1;
+  --foc-critical-soft-text: #8f1f1a;
   --foc-warn-badge: #c2410c;
-  --foc-warn-soft: #ffedd5;
-  --foc-warn-soft-text: #9a3412;
-  --dot: rgba(23, 25, 34, 0.13);
-  --chip: #ffffff;
+  --foc-warn-soft: #f8e0bf;
+  --foc-warn-soft-text: #87420d;
+  --dot: rgba(25, 20, 12, 0.16);
+  --chip: #fff2d2;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface);
   --space-muted: var(--dim);
@@ -103,48 +103,48 @@
   :root {
     /* Ink wall (dark): borders drop to quiet slate, never full-strength
        cream; the cover shadow goes soft black. */
-    --bg: #12131a;
-    --surface: #1c1e28;
-    --text: #f2f0e9;
-    --dim: #9aa0b4;
-    --line: #2c2f3d;
-    --ink: #4a4f66;
-    --shadow: rgba(0, 0, 0, 0.55);
-    --border: #2c2f3d;
-    --control-border: #6f7890;
-    --overlay: rgba(0, 0, 0, 0.62);
-    --accent: #f2f0e9;
-    --on-accent: #12131a;
-    --dc: #4d9bff;
-    --marvel: #ff4d5e;
+    --bg: #171512;
+    --surface: #211f1a;
+    --text: #f4ecd8;
+    --dim: #b7aa90;
+    --line: #4b4438;
+    --ink: #d8ccb1;
+    --shadow: #000000;
+    --border: #4b4438;
+    --control-border: #9c8f79;
+    --overlay: rgba(0, 0, 0, 0.70);
+    --accent: #ffd447;
+    --on-accent: #1a160d;
+    --dc: #63a9ff;
+    --marvel: #ff6170;
     --dc-badge: #1f6fd6;
     --marvel-badge: #d7263d;
-    --dc-soft: #1a2a42;
-    --dc-soft-text: #4d9bff;
-    --marvel-soft: #3a1d24;
-    --marvel-soft-text: #ff4d5e;
+    --dc-soft: #1b2c40;
+    --dc-soft-text: #73b6ff;
+    --marvel-soft: #3c1a1a;
+    --marvel-soft-text: #ff6b77;
     --pref-character: #2dd4bf;
     --pref-artist: #a78bfa;
     --pref-character-badge: #0f766e;
     --pref-artist-badge: #7c3aed;
     --pref-series: #f472b6;
     --pref-series-badge: #be185d;
-    --preorder: #fbbf24;
+    --preorder: #ffd44a;
     --preorder-badge: #b45309;
     --preorder-soft: #3a2c10;
-    --preorder-soft-text: #fcd34d;
-    --appreciation: #4ade80;
+    --preorder-soft-text: #ffd44a;
+    --appreciation: #8ce38e;
     --appreciation-badge: #166534;
-    --appreciation-soft: #14301d;
-    --appreciation-soft-text: #86efac;
+    --appreciation-soft: #16321e;
+    --appreciation-soft-text: #9ee7a1;
     --foc-critical-badge: #b91c1c;
     --foc-critical-soft: #3b1518;
     --foc-critical-soft-text: #fca5a5;
     --foc-warn-badge: #c2410c;
     --foc-warn-soft: #3a2110;
     --foc-warn-soft-text: #fdba74;
-    --dot: rgba(242, 240, 233, 0.11);
-    --chip: #232633;
+    --dot: rgba(244, 236, 216, 0.12);
+    --chip: #2a261f;
   }
 }
 
@@ -275,3 +275,155 @@ body {
 @utility pb-safe-offset-4 { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem); }
 @utility pb-safe-offset-5 { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem); }
 .hatch-space-root{min-height:100dvh}
+
+/* ===== American comic print theme =====
+   Newspaper stock, ink outlines, one-colour offset shadows and a small
+   halftone field. Content remains readable: halftone lives on the page
+   behind opaque surfaces and only as a faint stripe inside the masthead. */
+.comic-app {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1.1px, transparent 1.25px);
+  background-size: 12px 12px;
+}
+
+.comic-masthead {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 3px solid var(--ink) !important;
+  border-radius: 3px !important;
+  background-color: var(--surface);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 11px,
+    var(--dot) 11px 12px
+  );
+  box-shadow: 5px 5px 0 var(--shadow);
+}
+
+.comic-masthead h1 {
+  font-size: clamp(25px, 3.5vw, 35px);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  text-shadow: 2px 2px 0 var(--dot);
+}
+
+.comic-section-heading {
+  align-items: center;
+  padding-bottom: 3px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.comic-section-heading h2 {
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.comic-section-heading h2::before {
+  content: "▌";
+  margin-right: 0.3em;
+  color: var(--accent);
+}
+
+.comic-section-heading > span[aria-hidden="true"] {
+  height: 2px;
+  background: var(--ink);
+}
+
+.comic-caption {
+  border-left: 5px solid var(--accent);
+  padding-left: 10px;
+  background: linear-gradient(90deg, var(--chip), transparent 72%);
+}
+
+.comic-app [role="tab"].comic-tab {
+  margin-top: 4px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.comic-app [role="tab"].comic-tab[aria-selected="true"] {
+  border-color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+
+.comic-app [role="tab"].comic-tab[aria-selected="false"] {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.comic-app [role="tab"].comic-tab[aria-selected="false"]:hover {
+  border-color: var(--ink);
+  background: var(--chip);
+}
+
+.comic-app [role="tab"].comic-tab > span {
+  border-radius: 2px;
+  font-weight: 900;
+}
+
+.comic-app input[type="search"] {
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background-color: var(--surface);
+  box-shadow: 3px 3px 0 var(--shadow);
+  font-weight: 700;
+}
+
+.comic-app input[type="search"]:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.comic-app article {
+  border: 2px solid var(--ink) !important;
+  border-radius: 4px !important;
+  box-shadow: 4px 4px 0 var(--shadow);
+}
+
+.comic-app .rounded-xl,
+.comic-app .rounded-lg {
+  border-radius: 4px;
+}
+
+.comic-app .rounded-2xl,
+.comic-app .rounded-t-2xl {
+  border-radius: 5px;
+}
+
+.comic-app button.rounded-full {
+  border-radius: 3px;
+}
+
+.comic-app button[class*="bg-[var(--accent)]"] {
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--shadow);
+  font-weight: 800;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .comic-app button[class*="bg-[var(--accent)]"]:not(:disabled):hover {
+    transform: translate(1px, 1px);
+    box-shadow: 2px 2px 0 var(--shadow);
+  }
+}
+
+.comic-app ::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+@media (max-width: 640px) {
+  .comic-masthead {
+    padding: 10px 12px;
+    box-shadow: 3px 3px 0 var(--shadow);
+  }
+  .comic-app article {
+    box-shadow: 2px 2px 0 var(--shadow);
+  }
+}

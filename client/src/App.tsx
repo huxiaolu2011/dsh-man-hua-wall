@@ -2482,7 +2482,7 @@ export function App() {
   });
 
   return (
-    <div className="min-h-dvh-safe bg-[var(--bg)] text-[var(--text)]">
+    <div className="comic-app min-h-dvh-safe bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
 
       <main className="@container mx-auto w-full max-w-[1120px] px-4 pb-12 sm:px-6 lg:px-8">
@@ -2490,7 +2490,7 @@ export function App() {
             原版 的手机窄栏 + 四个大胶囊。 */}
         <section
           aria-label="统计"
-          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] pt-3 pb-2"
+          className="comic-masthead flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] pt-3 pb-2"
         >
           <div className="min-w-0">
             <div className="flex items-baseline gap-1.5">
@@ -2499,7 +2499,7 @@ export function App() {
                 className="text-[10px] leading-none text-[var(--dim)] tabular-nums"
                 title="漫画推荐墙插件版本"
               >
-                v1.22.1
+                v1.23.0
               </span>
             </div>
             <p className="mt-1 text-xs whitespace-nowrap text-[var(--dim)] tabular-nums">
@@ -2848,7 +2848,7 @@ export function App() {
         <div
           role="group"
           aria-label={`本周处理：本周截止 ${headerWeekDue ?? "未知"}，已标想订 ${headerMarked ?? "未知"}，预定中 ${headerOrdered ?? "未知"}，待付 ${headerUnpaid ?? "未知"}`}
-          className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]"
+          className="comic-caption flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-2 text-xs text-[var(--dim)] tabular-nums sm:text-[13px]"
         >
           <span className="font-black text-[var(--text)]">本周处理</span>
           <button type="button" onClick={() => openTab("releases")} className="min-h-8 underline underline-offset-2">
@@ -3445,7 +3445,7 @@ function TabButton({
       aria-selected={active}
       onPointerDown={onPointerDown}
       onClick={onClick}
-      className={`-mb-px flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[13px] ${
+      className={`comic-tab -mb-px flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-[11px] font-semibold whitespace-nowrap transition-colors sm:gap-1.5 sm:px-3 sm:text-[13px] ${
         active
           ? "border-[var(--text)] text-[var(--text)]"
           : "border-transparent text-[var(--dim)] hover:text-[var(--text)]"
@@ -9464,7 +9464,7 @@ function ListSkeleton({ label }: { label: string }) {
 
 function SectionHeading({ title, aside }: { title: string; aside?: string }) {
   return (
-    <div className="mb-3 flex items-baseline gap-3">
+    <div className="comic-section-heading mb-3 flex items-baseline gap-3">
       <h2 className="font-display text-lg">{title}</h2>
       {aside && (
         <span className="text-xs text-[var(--dim)] tabular-nums">{aside}</span>
